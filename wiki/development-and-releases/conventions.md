@@ -29,7 +29,7 @@
 
 - State intent through names, types, and structure. A source comment may explain a non-obvious reason or point to the canonical wiki section instead of repeating it: `// See wiki/<section>/<page>.md#<anchor>.` Do not restate code, duplicate a documented rule, or leave commented-out code. Keep the directives tooling requires: `eslint-disable*`, `@ts-expect-error`, `@vite-ignore`, coverage pragmas, and license banners.
 - Keep aliases consistent with `tsconfig.json`.
-- Use `src/contracts` for shared serializable messages.
+- Use `apps/vscode/src/contracts` for shared serializable messages.
 - Avoid duplicated strings for public ids.
 - Do not store secrets outside `SecretStorage`.
 - Do not reintroduce Ollama.

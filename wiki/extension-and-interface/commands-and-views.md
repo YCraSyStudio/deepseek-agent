@@ -19,7 +19,7 @@
 
 ## Views and menus
 
-- Activity bar container `deepseek-agent-sidebar`, titled **YCraSy DeepSeek Agent**, with icon `src/assets/DeepSeekIcon.svg`.
+- Activity bar container `deepseek-agent-sidebar`, titled **YCraSy DeepSeek Agent**, with icon `apps/vscode/src/assets/DeepSeekIcon.svg`.
 - Webview view `deepseek-agent.chatView`, named **Chat**, visible by default.
 - Submenu `deepseek-agent.editorActions`, labeled **YCraSy DeepSeek Agent**, grouping Complete, Refactor, Add Selection and Review Changes.
 - Explorer context entry is limited to file resources; the editor submenu requires text focus and a writable editor; the revert action is limited to the `ycrasy-change` scheme.
@@ -44,6 +44,6 @@ Typing `./` in the composer opens workspace paths and reusable instructions:
 
 ## Icons
 
-The public contribution icon lives at `src/assets/DeepSeekIcon.svg`.
+The public contribution icon lives at `apps/vscode/src/assets/DeepSeekIcon.svg`.
 
 [Back](2.INDEX.MD)
