@@ -34,7 +34,7 @@ if (!heapCapConfigured && process.env.DEEPSEEK_AGENT_TEST_HEAP_GUARD !== "1") {
 }
 
 const outDir = resolve(".tmp/unit-tests");
-const testDir = resolve("src/test");
+const testDir = resolve("apps/vscode/src/test");
 const integrationDir = resolve(testDir, "integration");
 const unitTests = collectTests(testDir).filter(
   (fileName) =>

@@ -4,7 +4,7 @@
 
 ## Settings
 
-`src/vscode/storage/SettingsManager.ts` atomically stores normalized general settings in `~/.ycrasy-agent/settings.json` and provider settings in `~/.ycrasy-agent/deepseek/settings.json`. Runtime reads use the confirmed in-memory revision. The old `~/.deepseek-agent/` contents migrate automatically on the first activation of the new version, after which the old directory is removed. Later starts skip migration when that directory is absent. See [Provider Storage](provider-storage.md) for migration and conflict handling.
+`apps/vscode/src/vscode/storage/SettingsManager.ts` atomically stores normalized general settings in `~/.ycrasy-agent/settings.json` and provider settings in `~/.ycrasy-agent/deepseek/settings.json`. Runtime reads use the confirmed in-memory revision. The old `~/.deepseek-agent/` contents migrate automatically on the first activation of the new version, after which the old directory is removed. Later starts skip migration when that directory is absent. See [Provider Storage](provider-storage.md) for migration and conflict handling.
 
 Settings are extension-owned files, not VS Code `configuration` keys. The UI has four tabs: General, API, Tools and Customization. The complete field list, defaults and accepted ranges are in the [settings reference](settings-reference.md).
 

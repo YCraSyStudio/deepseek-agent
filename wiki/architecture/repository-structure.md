@@ -8,26 +8,26 @@ Place a change in the module that owns the behavior. Group related files by feat
 
 | Path | Responsibility |
 | --- | --- |
-| `src/Extension.ts`, `src/extension/` | Extension entry point, composition, and lifecycle. |
-| `src/domain/` | Domain models and rules independent of the host and provider. |
-| `src/application/` | Use cases, coordination, and ports for external behavior. |
-| `src/contracts/` | Serializable contracts shared across boundaries. |
-| `src/infrastructure/` | DeepSeek, storage, browser, and other concrete adapters. |
-| `src/vscode/` | VS Code commands, host webviews, workspace access, and adapters. |
-| `src/ui/`, `src/assets/` | React webview and extension assets. |
-| `src/shared/` | Shared utilities that respect their consumers' runtime boundaries. |
-| `src/test/` | Tests organized by feature. VS Code integration flows live in `src/test/integration/`. |
+| `apps/vscode/src/Extension.ts`, `apps/vscode/src/extension/` | Extension entry point, composition, and lifecycle. |
+| `apps/vscode/src/domain/` | Domain models and rules independent of the host and provider. |
+| `apps/vscode/src/application/` | Use cases, coordination, and ports for external behavior. |
+| `apps/vscode/src/contracts/` | Serializable contracts shared across boundaries. |
+| `apps/vscode/src/infrastructure/` | DeepSeek, storage, browser, and other concrete adapters. |
+| `apps/vscode/src/vscode/` | VS Code commands, host webviews, workspace access, and adapters. |
+| `apps/webview/`, `apps/vscode/src/assets/` | React webview and extension assets. |
+| `apps/vscode/src/shared/` | Shared utilities that respect their consumers' runtime boundaries. |
+| `apps/vscode/src/test/` | Tests organized by feature. VS Code integration flows live in `apps/vscode/src/test/integration/`. |
 
-For example, a new workspace tool puts its application policy in `src/application/tools/` and its concrete built-in implementation in `src/infrastructure/tools/builtins/`. VS Code-specific access belongs in `src/vscode/tools/`. Its tests go under the corresponding area in `src/test/`.
+For example, a new workspace tool puts its application policy in `apps/vscode/src/application/tools/` and its concrete built-in implementation in `apps/vscode/src/infrastructure/tools/builtins/`. VS Code-specific access belongs in `apps/vscode/src/vscode/tools/`. Its tests go under the corresponding area in `apps/vscode/src/test/`.
 
 Feature-specific locations that are easy to miss:
 
 | Path | Responsibility |
 | --- | --- |
-| `src/infrastructure/workspace/` | Recovery snapshot capture, capacity checks, and restore storage. |
-| `src/vscode/workspace/` | Workspace bindings, root aliases, context capture, and change tracking. |
-| `src/vscode/completions/` | `CompletionService`, editor context, chat suggestion context, and registered editor features. |
-| `src/vscode/editor/` | Editor actions and the `ycrasy-change` diff viewer. |
+| `apps/vscode/src/infrastructure/workspace/` | Recovery snapshot capture, capacity checks, and restore storage. |
+| `apps/vscode/src/vscode/workspace/` | Workspace bindings, root aliases, context capture, and change tracking. |
+| `apps/vscode/src/vscode/completions/` | `CompletionService`, editor context, chat suggestion context, and registered editor features. |
+| `apps/vscode/src/vscode/editor/` | Editor actions and the `ycrasy-change` diff viewer. |
 
 ## Build and documentation
 

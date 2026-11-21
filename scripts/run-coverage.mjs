@@ -20,12 +20,12 @@ if (process.argv.includes("--integration")) {
     DEEPSEEK_AGENT_COVERAGE_DIRECTORY: rawDirectory,
   };
   const builds = [
-    ["esbuild.js", "--production"],
+    ["scripts/build-extension.cjs", "--production"],
     [
       fileURLToPath(new URL("../../bin/vite.js", import.meta.resolve("vite"))),
       "build",
       "--config",
-      "src/ui/vite.config.mts",
+      "apps/webview/vite.config.mts",
     ],
     ["scripts/build-integration-tests.mjs"],
   ];
@@ -43,7 +43,10 @@ if (process.argv.includes("--integration")) {
       .slice(2)
       .filter((argument) => !["--integration", "--check"].includes(argument));
     const cli = fileURLToPath(new URL("./bin.mjs", import.meta.resolve("@vscode/test-cli")));
-    const integration = await run([cli, ...integrationArgs], env);
+    const integration = await run(
+      [cli, "--config", "scripts/config/vscode-test.mjs", ...integrationArgs],
+      env,
+    );
     tests ||= integration;
   }
 }
@@ -96,7 +99,7 @@ function normalizeSourceMap(map, scriptPath) {
 }
 
 const inventory = collectCoverageSources();
-const configuration = JSON.parse(readFileSync(resolve(".c8rc.json"), "utf8"));
+const configuration = JSON.parse(readFileSync(resolve("scripts/config/coverage.json"), "utf8"));
 configuration.exclude = [
   ...configuration.exclude,
   ...inventory.filter((source) => !source.executable).map((source) => source.path),
@@ -145,8 +148,8 @@ if (mappingIssues.length) {
 if (process.argv.includes("--integration") && !tests && !coverage) {
   const summary = JSON.parse(readFileSync(resolve("coverage/coverage-summary.json"), "utf8"));
   for (const file of [
-    "src/vscode/tools/VsCodeToolWorkspace.ts",
-    "src/vscode/webviews/handlers/chat/generation/GenerationExecutor.ts",
+    "apps/vscode/src/vscode/tools/VsCodeToolWorkspace.ts",
+    "apps/vscode/src/vscode/webviews/handlers/chat/generation/GenerationExecutor.ts",
   ]) {
     const measured = summary[resolve(file)];
     if (!measured || measured.functions.total === 0 || measured.functions.covered === 0) {
