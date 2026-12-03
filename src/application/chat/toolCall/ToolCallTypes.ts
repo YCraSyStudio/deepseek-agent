@@ -10,6 +10,7 @@ export interface ToolCallResult {
 }
 
 export interface ToolCallCycleOptions {
+  onPhaseChange?: (phase: "model" | "tool" | "generation") => void;
   getToolsForRound?: (phase: "reasoning" | "tools", round: number) => Promise<ToolDefinition[]> | ToolDefinition[];
   onRoundStart?: (round: number, toolCalls: ToolCall[]) => Promise<void> | void;
   onToolResult?: (toolCallId: string, result: string) => void;

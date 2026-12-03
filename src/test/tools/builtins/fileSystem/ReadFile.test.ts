@@ -23,6 +23,15 @@ interface FilePayload {
 }
 
 suite("read file", () => {
+  test("reports original binary size for a bounded preview", async () => {
+    setToolWorkspaceHost({ ...createBaseHost(path.resolve("workspace")),
+      readFilePreview: async () => ({ head: Buffer.alloc(64), tail: Buffer.alloc(64), size: 1048576 }),
+    });
+    const result = parsePayload(await readFileHandler({ path: "file.bin" }));
+    assert.strictEqual(result.binary, true);
+    assert.strictEqual(result.size, 1048576);
+  });
+
   test("reads the whole file when no range is requested", async () => {
     createMemoryWorkspace({ "src/app.ts": SOURCE });
 

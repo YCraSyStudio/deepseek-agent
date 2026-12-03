@@ -7,6 +7,59 @@ import { setToolWorkspaceHost, type ToolWorkspaceEntryType, type ToolWorkspaceHo
 suite("apply_patch tool", () => {
   const workspaceRoot = path.resolve("/tmp/deepseek-agent-apply-patch");
 
+  test("rejects a target EOF marker before unchanged trailing lines", async () => {
+    const files = new Map([["note", "A\nB\n"]]);
+    setToolWorkspaceHost(createMemoryWorkspaceHost(workspaceRoot, files));
+    const diff = "@@ -1 +1 @@\n-A\n+X\n\\ No newline at end of file";
+    assert.match(await applyPatchHandlerForced({ path: "note", diff }), /does not match EOF/);
+    assert.strictEqual(files.get("note"), "A\nB\n");
+  });
+
+  test("applies a terminated patch and respects side-specific EOF markers", async () => {
+    const marker = "\\ No newline at end of file";
+    for (const [before, body, after] of [
+      ["A\n", "-A\n+X\n", "X\n"],
+      ["A\n", "-A\n+X\n" + marker, "X"],
+      ["A", "-A\n" + marker + "\n+X", "X\n"],
+    ]) {
+      const files = new Map([["note", before]]);
+      setToolWorkspaceHost(createMemoryWorkspaceHost(workspaceRoot, files));
+      const result = await applyPatchHandlerForced({ path: "note", diff: "@@ -1 +1 @@\n" + body });
+      assert.strictEqual(JSON.parse(result).type, "filePatch");
+      assert.strictEqual(files.get("note"), after);
+    }
+  });
+
+  for (const [position, expected] of [
+    [0, "X\nA\nB\n"], [1, "A\nX\nB\n"], [2, "A\nB\nX\n"],
+  ] as const) {
+    test(`inserts after ${position} source lines`, async () => {
+      const files = new Map([["note", "A\nB\n"]]);
+      setToolWorkspaceHost(createMemoryWorkspaceHost(workspaceRoot, files));
+      const args = { path: "note", diff: `@@ -${position},0 +${position + 1} @@\n+X` };
+      assert.strictEqual(JSON.parse(await applyPatchHandler(args)).requiresConfirmation, true);
+      assert.strictEqual(files.get("note"), "A\nB\n");
+      assert.strictEqual(JSON.parse(await applyPatchHandlerForced(args)).type, "filePatch");
+      assert.strictEqual(files.get("note"), expected);
+    });
+  }
+
+  for (const header of ["@@ -2,2 +2 @@", "@@ -2 +2,2 @@", "@@ -2,2 +2,2 @@"]) {
+    test(`rejects the whole patch when the final hunk is incomplete: ${header}`, async () => {
+      const before = "A\r\nB\r\nC\r\n";
+      const files = new Map([["note", before]]);
+      const previews: string[] = [];
+      setToolWorkspaceHost(createMemoryWorkspaceHost(workspaceRoot, files, previews));
+      const args = { path: "note", diff: ["@@ -1 +1 @@", "-A", "+X", header, "-B", "+Y"].join("\n") };
+      const preview = await applyPatchHandler(args);
+      const result = await applyPatchHandlerForced(args);
+      assert.strictEqual(files.get("note"), before);
+      assert.deepStrictEqual(previews, []);
+      assert.match(preview, /hunk line count/);
+      assert.match(result, /hunk line count/);
+    });
+  }
+
   test("previews before confirmation and applies only in forced handler", async () => {
     const files = new Map<string, string>([["README.md", "alpha\nbeta\n"]]);
     const previews: string[] = [];
@@ -139,7 +192,7 @@ suite("apply_patch tool", () => {
       /overlapping hunk/,
     );
     assert.match(
-      await applyPatchHandlerForced({ path: "README.md", diff: ["@@ -1,1 +1,1 @@", "-alpha", "+first", ""].join("\n") }),
+      await applyPatchHandlerForced({ path: "README.md", diff: ["@@ -1,1 +1,1 @@", "-alpha", "+first", "", ""].join("\n") }),
       /invalid empty hunk line/,
     );
   });

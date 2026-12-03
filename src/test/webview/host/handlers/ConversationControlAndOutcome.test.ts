@@ -176,14 +176,14 @@ suite("conversation controls and tool outcomes", () => {
     const events: Array<Record<string, unknown>> = [];
     const emitter = stream();
     const failed = handleToolCallRunError({
-      err: new Error("token abc"), options: options({ eventSink: { publish: (event) => { events.push(event); } } }),
+      err: new Error("token abc"), phase: "tool", options: options({ eventSink: { publish: (event) => { events.push(event); } } }),
       stream: emitter.stream, executedToolCalls: executions, streamedContent: "partial",
     });
     assert.equal(executions.get("running")?.status, "error");
     assert.equal(executions.get("running")?.isError, true);
     assert.equal(executions.get("running")?.result, "kept");
     assert.equal(executions.get("completed")?.status, "completed");
-    assert.equal(failed?.error?.startsWith("Error en tool calls:"), true);
+    assert.equal(failed?.error?.startsWith("Tool execution failed:"), true);
     assert.equal(emitter.calls[0][0], "error");
     assert.equal(events.filter((event) => event.type === "addMessage").length, 1);
   });

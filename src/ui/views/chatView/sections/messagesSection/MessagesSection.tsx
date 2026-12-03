@@ -74,6 +74,8 @@ function MessagesSection({
   });
   const { dispatcher: chatDispatcher, isProcessing, listRef, messages } = chat;
   const dispatcher = mergeMessageDispatchers(chatDispatcher, tools.dispatcher);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const lastScrollTop = useRef(0);
   const followsLatestRef = useRef(true);
   const scrollAnchorRef = useRef<number | null>(null);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
@@ -127,16 +129,22 @@ function MessagesSection({
     },
   }, getGenerationScope ?? { conversationId, activeGenerationId });
 
-  useEffect(() => {
-    if (!followsLatestRef.current) {
-      return;
-    }
-    requestAnimationFrame(() => {
-      if (listRef.current) {
-        listRef.current.scrollTop = listRef.current.scrollHeight;
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const content = contentRef.current;
+    if (!list || !content) {return;}
+    const follow = () => {
+      if (followsLatestRef.current) {
+        list.scrollTop = list.scrollHeight;
+        lastScrollTop.current = list.scrollTop;
       }
-    });
-  }, [messages, isProcessing, tools.activeTimelineGroups, listRef]);
+    };
+    const observer = new ResizeObserver(follow);
+    observer.observe(content);
+    observer.observe(list);
+    const frame = requestAnimationFrame(follow);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [listRef]);
 
   const showEarlierMessages = useCallback(() => {
     scrollAnchorRef.current = listRef.current?.scrollHeight ?? null;
@@ -173,7 +181,9 @@ function MessagesSection({
     if (!list) {
       return;
     }
-    const followsLatest = list.scrollHeight - list.scrollTop - list.clientHeight < 72;
+    if (list.scrollTop === lastScrollTop.current) {return;}
+    lastScrollTop.current = list.scrollTop;
+    const followsLatest = list.scrollHeight - list.scrollTop - list.clientHeight <= 1;
     followsLatestRef.current = followsLatest;
     setShowJumpToLatest(!followsLatest);
   }, [listRef]);
@@ -185,50 +195,58 @@ function MessagesSection({
     }
     followsLatestRef.current = true;
     setShowJumpToLatest(false);
-    list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+    list.scrollTo({ top: list.scrollHeight, behavior: "instant" });
   }, [listRef]);
 
   const emptyStateVisible = messages.length === 0 && !isProcessing;
   return (
     <>
       <div className="messagesSection">
-        <div className="msgList" tabIndex={0} ref={listRef} onClick={handleCodeAction} onScroll={handleScroll} aria-busy={isProcessing}>
-          {emptyStateVisible ? (
-            <ChatEmptyState />
-          ) : (
-            <>
-              {hiddenMessageCount > 0 ? (
-                <button type="button" className="showEarlierMessages" onClick={showEarlierMessages}>
-                  {t("chat.showEarlierMessages", { count: hiddenMessageCount })}
-                </button>
-              ) : canLoadEarlierHistoryPage ? (
-                <button type="button" className="showEarlierMessages" onClick={loadEarlierHistoryPage}>
-                  {t("chat.loadEarlierMessages")}
-                </button>
-              ) : null}
-              <ChatMessages
-                conversationId={conversationId}
-                messages={visibleMessages}
-                isProcessing={isProcessing}
-                activeToolCallGroups={tools.activeTimelineGroups}
-                renderToolCallGroups={renderToolCallGroups}
-                onReferenceImage={onReferenceImage}
-              />
-            </>
-          )}
+        <div className="msgList" tabIndex={0} ref={listRef} onClick={handleCodeAction} onScroll={handleScroll}
+          onWheel={event => {
+            if (event.deltaY < 0 && followsLatestRef.current && event.currentTarget.scrollTop > 0) {
+              followsLatestRef.current = false;
+              setShowJumpToLatest(true);
+            }
+          }} aria-busy={isProcessing}>
+          <div className="messageListContent" ref={contentRef}>
+            {emptyStateVisible ? (
+              <ChatEmptyState />
+            ) : (
+              <>
+                {hiddenMessageCount > 0 ? (
+                  <button type="button" className="showEarlierMessages" onClick={showEarlierMessages}>
+                    {t("chat.showEarlierMessages", { count: hiddenMessageCount })}
+                  </button>
+                ) : canLoadEarlierHistoryPage ? (
+                  <button type="button" className="showEarlierMessages" onClick={loadEarlierHistoryPage}>
+                    {t("chat.loadEarlierMessages")}
+                  </button>
+                ) : null}
+                <ChatMessages
+                  conversationId={conversationId}
+                  messages={visibleMessages}
+                  isProcessing={isProcessing}
+                  activeToolCallGroups={tools.activeTimelineGroups}
+                  renderToolCallGroups={renderToolCallGroups}
+                  onReferenceImage={onReferenceImage}
+                />
+              </>
+            )}
 
-          {isProcessing ? (
-            <div className="typingIndicator" role="status" aria-live="polite">
-              <div className="typingDots">
-                <span /> <span /> <span />
+            {isProcessing ? (
+              <div className="typingIndicator" role="status" aria-live="polite">
+                <div className="typingDots">
+                  <span /> <span /> <span />
+                </div>
+                <span className="typingLabel">{t(isCompacting
+                  ? "chat.compactingContext"
+                  : isRecovering
+                    ? "chat.recoveringConcise"
+                    : "chat.deepseekIsThinking")}</span>
               </div>
-              <span className="typingLabel">{t(isCompacting
-                ? "chat.compactingContext"
-                : isRecovering
-                  ? "chat.recoveringConcise"
-                  : "chat.deepseekIsThinking")}</span>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
         {showJumpToLatest ? (
           <button className="jumpToLatest" type="button" onClick={jumpToLatest} aria-label={t("chat.jumpToLatest")}>

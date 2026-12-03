@@ -17,6 +17,41 @@ suite("mounted message list navigation", () => {
   async function scroll() {
     await act(async () => { h.query(".msgList").dispatchEvent(new h.dom.window.Event("scroll", { bubbles: true })); });
   }
+  test("follows a layout resize while the scroll position is stationary", async () => {
+    let resize = () => {};
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(callback: ResizeObserverCallback) { resize = () => callback([], this); }
+      observe() {} unobserve() {} disconnect() {}
+    };
+    try {
+      await render({ messages: messages(3), isProcessing: true });
+      const list = h.query<HTMLDivElement>(".msgList");
+      let height = 600;
+      Object.defineProperties(list, { scrollHeight: { get: () => height }, clientHeight: { value: 200 } });
+      resize();
+      height += 300;
+      await scroll();
+      resize();
+      assert.equal(list.scrollTop, height);
+      assert.equal(h.container.querySelector(".jumpToLatest"), null);
+    } finally { globalThis.ResizeObserver = original; }
+  });
+
+  test("a small upward wheel gesture wins over queued following", async () => {
+    await render({ messages: messages(4), isProcessing: true });
+    const list = h.query<HTMLDivElement>(".msgList");
+    Object.defineProperties(list, { scrollHeight: { value: 600 }, clientHeight: { value: 200 } });
+    list.scrollTop = 400;
+    await act(async () => {
+      list.dispatchEvent(new h.dom.window.WheelEvent("wheel", { deltaY: -30, bubbles: true }));
+      list.scrollTop = 370;
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    assert.equal(list.scrollTop, 370);
+    assert.ok(h.container.querySelector(".jumpToLatest"));
+  });
+
   test("expands earlier messages while retaining the visible scroll anchor and supports jumping to latest", async () => {
     await render({ messages: messages(100) });
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });

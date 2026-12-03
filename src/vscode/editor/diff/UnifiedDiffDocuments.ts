@@ -3,11 +3,12 @@ export interface DiffDocuments {
   after: string;
 }
 
-const HUNK_HEADER = /^@@ -(\d+),(\d+) \+(\d+),(\d+) @@/;
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 const HUNK_SEPARATOR = ["", "", ""];
 
 export function reconstructDiffDocuments(diff: string): DiffDocuments | null {
   const lines = diff.split("\n");
+  if (lines.at(-1) === "") {lines.pop();}
   if (
     lines.length < 3 ||
     !lines[0].startsWith("--- ") ||
@@ -42,8 +43,8 @@ export function reconstructDiffDocuments(diff: string): DiffDocuments | null {
       foundHunk = true;
       oldCount = 0;
       newCount = 0;
-      expectedOldCount = Number(header[2]);
-      expectedNewCount = Number(header[4]);
+      expectedOldCount = Number(header[2] ?? 1);
+      expectedNewCount = Number(header[4] ?? 1);
       continue;
     }
 

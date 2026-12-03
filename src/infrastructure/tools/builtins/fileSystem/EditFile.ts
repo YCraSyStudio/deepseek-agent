@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import type { ToolDefinition } from "@/contracts";
 import type { RegisteredTool, ToolMetadata } from "@/application/tools/Types";
 import { getToolWorkspaceHost } from "@/infrastructure/tools/ToolWorkspace";
@@ -85,18 +86,22 @@ async function prepareEdit(
     if (metadata.size > MAX_MUTATION_FILE_BYTES) {
       return `Error editing file '${args.path}': files larger than 16 MiB are not supported`;
     }
-    const content = await workspace.readFile(args.path);
+    const content = await workspace.readFile(args.path, { requireUtf8: true });
     if (bufferLooksBinary(content)) {
       return `Error editing file '${args.path}': binary files are not supported`;
     }
 
+    if (!isUtf8(content)) {
+      return `Error editing file '${args.path}': only UTF-8 text is supported`;
+    }
     const before = Buffer.from(content).toString("utf-8");
     const beforeHash = createHash("sha256").update(content).digest("hex");
     if (args.expectedBeforeHash && args.expectedBeforeHash !== beforeHash) {
       return `Error editing file '${args.path}': file changed after confirmation. Expected sha256 ${args.expectedBeforeHash}, got ${beforeHash}.`;
     }
-    const exactRanges = findExactRanges(before, args.search);
-    const ranges = exactRanges.length > 0 ? exactRanges : findLineEndingInsensitiveRanges(before, args.search);
+    const ranges = /[\r\n]/.test(args.search)
+      ? findLineEndingInsensitiveRanges(before, args.search)
+      : findExactRanges(before, args.search);
     const replacementCount = ranges.length;
     if (replacementCount === 0) {
       return `Error editing file '${args.path}': search text not found`;

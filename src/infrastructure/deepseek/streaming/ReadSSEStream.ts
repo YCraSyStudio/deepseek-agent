@@ -23,6 +23,7 @@ export async function readSSEStream({
 }: ReadSSEStreamOptions): Promise<void> {
   const decoder = new TextDecoder();
   let buffer = "";
+  let previousEndedWithCR = false;
   let completed = false;
   const finish = () => {
     if (!completed) {
@@ -38,26 +39,35 @@ export async function readSSEStream({
     while (!completed) {
       const { done, value } = await readWithInactivityTimeout(reader, inactivityTimeoutMs, signal);
       if (signal?.aborted) {throw createAbortError();}
-      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
-      buffer = buffer.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-      if (Buffer.byteLength(buffer, "utf8") > maxBufferBytes) {
-        throw new Error(`SSE buffer exceeded ${maxBufferBytes} bytes`);
-      }
-
-      let boundary: number;
-      while ((boundary = buffer.indexOf("\n\n")) >= 0) {
-        const event = buffer.slice(0, boundary);
-        buffer = buffer.slice(boundary + 2);
-        if (Buffer.byteLength(event, "utf8") > maxEventBytes) {
-          throw new Error(`SSE event exceeded ${maxEventBytes} bytes`);
+      // Decode coalesced network reads incrementally so temporary strings stay bounded.
+      const decodeStep = 64 * 1024;
+      for (let offset = 0; offset < (done ? 1 : value.length); offset += decodeStep) {
+        let chunk = done ? decoder.decode() : decoder.decode(value.subarray(offset, offset + decodeStep), { stream: true });
+        if (chunk) {
+          const endsWithCR = chunk.endsWith("\r");
+          if (previousEndedWithCR && chunk.startsWith("\n")) {chunk = chunk.slice(1);}
+          previousEndedWithCR = endsWithCR;
+          buffer += chunk.replace(/\r\n?/g, "\n");
         }
-        if (processEvent(event, onChunk)) {
-          finish();
-          await reader.cancel();
-          return;
+
+        let boundary: number;
+        while ((boundary = buffer.indexOf("\n\n")) >= 0) {
+          const event = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          if (Buffer.byteLength(event, "utf8") > maxEventBytes) {
+            throw new Error(`SSE event exceeded ${maxEventBytes} bytes`);
+          }
+          if (processEvent(event, onChunk)) {
+            finish();
+            await reader.cancel();
+            return;
+          }
+        }
+
+        if (Buffer.byteLength(buffer, "utf8") > maxBufferBytes) {
+          throw new Error(`SSE buffer exceeded ${maxBufferBytes} bytes`);
         }
       }
-
       if (done) {
         if (buffer && Buffer.byteLength(buffer, "utf8") > maxEventBytes) {
           throw new Error(`SSE event exceeded ${maxEventBytes} bytes`);
@@ -107,12 +117,14 @@ function processEvent(event: string, onChunk: (data: unknown) => void): boolean 
   if (dataLines.length === 0) {return false;}
   const data = dataLines.join("\n");
   if (data.trim() === "[DONE]") {return true;}
+  let parsed: unknown;
   try {
-    onChunk(JSON.parse(data));
+    parsed = JSON.parse(data);
   } catch (error) {
     const preview = data.replace(/[\r\n\t]+/g, " ").slice(0, 160);
     throw new Error(`Malformed SSE JSON (${preview.length} chars shown): ${preview}`, { cause: error });
   }
+  onChunk(parsed);
   return false;
 }
 

@@ -82,6 +82,24 @@ interface FunctionsPayload {
 }
 
 suite("read function", () => {
+  test("keeps the requested container and exact columns on a shared line", async () => {
+    createMemoryWorkspace({ "a.ts": "aaa bbb" }, [symbol("A", "class", 0, 0, [
+      { ...symbol("run", "method", 0, 0), startColumn: 4, endColumn: 7 },
+    ])]);
+    const result = parsePayload(await readFunctionHandler({ path: "a.ts", names: ["B.run", "A.run", "run"] }));
+    assert.deepStrictEqual(result.missing, ["B.run"]);
+    assert.deepStrictEqual(result.matched.map(entry => entry.code), ["bbb", "bbb"]);
+    assert.deepStrictEqual(result.matched.map(entry => entry.signature), ["bbb", "bbb"]);
+  });
+
+  test("budgets the clipped body in either request order", async () => {
+    createMemoryWorkspace({ "a.ts": "abc\n" + "x".repeat(51000) }, [symbol("a", "function", 0, 0), symbol("b", "function", 1, 1)]);
+    for (const names of [["a", "b"], ["b", "a"]]) {
+      const result = parsePayload(await readFunctionHandler({ path: "a.ts", names }));
+      assert.deepStrictEqual(result.matched.map(entry => entry.code?.length), names.map(name => name === "a" ? 3 : 16384));
+    }
+  });
+
   test("validates missing paths, name count and individual symbol names", async () => {
     assert.match(await readFunctionHandler({ names: ["first"] }), /path parameter is required/);
     assert.match(await readFunctionHandler({ path: "src/a.ts", names: Array(17).fill("first") }), /more than 16 entries/);

@@ -41,7 +41,9 @@ export interface ToolHostDocumentSymbol {
   name: string;
   kind: string;
   startLine: number;
+  startColumn?: number;
   endLine: number;
+  endColumn?: number;
   nameLine: number;
   children: ToolHostDocumentSymbol[];
 }
@@ -56,7 +58,7 @@ export interface ToolWorkspaceHost {
   executeCommand?(command: string, options: ToolHostCommandOptions): Promise<ToolHostCommandResult>;
   realPath?(absolutePath: string): Promise<string>;
   findFiles?(options: ToolWorkspaceFindOptions): Promise<string[]>;
-  readFile(path: string): Promise<Uint8Array>;
+  readFile(path: string, options?: { requireUtf8?: boolean }): Promise<Uint8Array>;
   readFilePreview?(path: string, maxBytes: number): Promise<ToolWorkspaceFilePreview>;
   writeFile(path: string, content: Uint8Array): Promise<void>;
   movePath?(source: string, options: MoveWorkspacePathOptions): Promise<void>;

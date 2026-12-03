@@ -41,7 +41,7 @@ async function handleReadFile(args: Record<string, unknown>): Promise<string> {
       return createStructuredResult("file", {
         path: filePath,
         binary: true,
-        size: content.byteLength,
+        size: preview?.size ?? content.byteLength,
         content: "",
       });
     }

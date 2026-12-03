@@ -126,7 +126,7 @@ async function handleReadFunction(args: Record<string, unknown>): Promise<string
       }
 
       const code = symbolCode(lines, symbol);
-      if (codeCharacters > 0 && codeCharacters + code.length > MAX_TOTAL_CODE_CHARS) {
+      if (codeCharacters + Math.min(code.length, MAX_SYMBOL_CHARS) > MAX_TOTAL_CODE_CHARS) {
         entry.note = "Body omitted: this call already returned its content budget. Request this symbol in a separate read_func call.";
         truncated = true;
       } else {
@@ -171,6 +171,12 @@ async function readDocumentSymbolsWithRetry(
 
 function symbolCode(lines: readonly string[], symbol: CodeSymbol): string {
   const selected = lines.slice(symbol.startLine - 1, Math.min(symbol.endLine, lines.length));
+  if (selected.length && symbol.endColumn !== undefined) {
+    selected[selected.length - 1] = selected[selected.length - 1]!.slice(0, symbol.endColumn);
+  }
+  if (selected.length && symbol.startColumn !== undefined) {
+    selected[0] = selected[0]!.slice(symbol.startColumn);
+  }
   while (selected.length > 0 && selected[selected.length - 1] === "") {
     selected.pop();
   }

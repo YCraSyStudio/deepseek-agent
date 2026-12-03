@@ -67,18 +67,19 @@ export function createUnifiedDiff(options: { filePath: string; before: string; a
 
   const diffLines = [`--- a/${options.filePath}`, `+++ b/${options.filePath}`];
   const hunks = buildDiffHunks(operations);
+  const totalLines = diffLines.length + hunks.reduce((sum, hunk) => sum + 1 + hunk.operations.length, 0);
   for (const hunk of hunks) {
+    if (diffLines.length >= MAX_DIFF_LINES) {break;}
     diffLines.push(`@@ -${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount} @@`);
     for (const operation of hunk.operations) {
+      if (diffLines.length >= MAX_DIFF_LINES) {break;}
       diffLines.push(`${getDiffPrefix(operation.type)}${operation.text}`);
-      if (diffLines.length >= MAX_DIFF_LINES) {
-        const omitted = Math.max(operations.length - diffLines.length, 0);
-        diffLines.push(`... diff truncated (${omitted} more lines not shown)`);
-        return { content: diffLines.join("\n"), truncated: true, stats };
-      }
     }
   }
-
+  if (totalLines > diffLines.length) {
+    diffLines.push(`... diff truncated (${totalLines - diffLines.length} more lines not shown)`);
+    return { content: diffLines.join("\n"), truncated: true, stats };
+  }
   return { content: diffLines.join("\n"), truncated: false, stats };
 }
 

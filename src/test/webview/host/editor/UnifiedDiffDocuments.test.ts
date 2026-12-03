@@ -2,6 +2,15 @@ import * as assert from "node:assert";
 import { reconstructDiffDocuments } from "@/vscode/editor/diff/UnifiedDiffDocuments";
 
 suite("unified diff documents", () => {
+  test("reconstructs implicit counts and a final patch terminator", () => {
+    for (const header of ["@@ -1 +1 @@", "@@ -1,1 +1 @@", "@@ -1 +1,1 @@"]) {
+      for (const ending of ["", "\n"]) {
+        assert.deepStrictEqual(reconstructDiffDocuments(["--- a", "+++ b", header, "-A", "+B"].join("\n") + ending),
+          { before: "A", after: "B" });
+      }
+    }
+  });
+
   test("reconstructs before and after excerpts for one change", () => {
     const documents = reconstructDiffDocuments([
       "--- a/src/App.ts",

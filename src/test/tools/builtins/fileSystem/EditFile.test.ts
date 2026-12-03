@@ -6,6 +6,41 @@ import { setToolWorkspaceHost, type ToolWorkspaceEntryType, type ToolWorkspaceHo
 suite("edit_file tool", () => {
   const workspaceRoot = path.resolve("/tmp/deepseek-agent-edit-file");
 
+  test("counts both LF and CRLF matches before replacing", async () => {
+    const files = new Map([["note", "A\nB\nA\r\nB\r\n"]]);
+    setToolWorkspaceHost(createMemoryWorkspaceHost(workspaceRoot, files));
+    const args = { path: "note", search: "A\nB", replace: "X" };
+    assert.match(await editFileHandler(args), /matched 2 times/);
+    await editFileHandlerForced({ ...args, replaceAll: true });
+    assert.strictEqual(files.get("note"), "X\nX\r\n");
+  });
+
+  for (const encoding of ["latin1", "utf8"] as const) {
+    test(`preserves unrelated accented bytes when editing a ${encoding} file`, async () => {
+      const before = Buffer.from("café\nA\n", encoding);
+      let bytes = Buffer.from(before);
+      const previews: string[] = [];
+      const host = createMemoryWorkspaceHost(workspaceRoot, new Map([["note", "café\nA\n"]]), previews);
+      host.readFile = async () => bytes;
+      host.writeFile = async (_path, content) => { bytes = Buffer.from(content); };
+      setToolWorkspaceHost(host);
+      const args = { path: "note", search: "A", replace: "X" };
+      const preview = await editFileHandler(args);
+      assert.deepStrictEqual(bytes, before);
+      const result = await editFileHandlerForced(args);
+      if (encoding === "latin1") {
+        assert.deepStrictEqual(bytes, before);
+        assert.deepStrictEqual(previews, []);
+        assert.match(preview, /UTF-8/);
+        assert.match(result, /UTF-8/);
+      } else {
+        assert.strictEqual(JSON.parse(preview).requiresConfirmation, true);
+        assert.strictEqual(JSON.parse(result).type, "fileEdit");
+        assert.deepStrictEqual(bytes, Buffer.from("café\nX\n"));
+      }
+    });
+  }
+
   test("requires replaceAll when search text is ambiguous", async () => {
     const files = new Map<string, string>([["README.md", "alpha beta alpha"]]);
     setToolWorkspaceHost(createMemoryWorkspaceHost(workspaceRoot, files));

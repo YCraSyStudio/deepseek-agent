@@ -43,6 +43,7 @@ export function postFinalToolCallMessage({
 
 export function handleToolCallRunError({
   err,
+  phase = "generation",
   options,
   stream,
   executedToolCalls,
@@ -100,7 +101,8 @@ export function handleToolCallRunError({
       },
     });
   }
-  const error = `Error en tool calls: ${redactSensitiveText(err)}`;
+  const label = { model: "Model response failed", tool: "Tool execution failed", generation: "Generation failed" }[phase];
+  const error = `${label}: ${redactSensitiveText(err)}`;
   stream.error(error);
   return {
     content: streamedContent,

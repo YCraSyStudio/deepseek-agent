@@ -85,7 +85,37 @@ suite("Tool flow", () => {
     assert.equal((await chat.waitForTerminal(generationId)).status, "completed");
   });
 
-  async function createFixture(content: string): Promise<{
+  for (const scenario of ["closed Latin-1", "open Latin-1", "incomplete patch", "insertion"] as const) {
+    test(`preserves file integrity through chat for ${scenario}`, async () => {
+      const editing = scenario.endsWith("Latin-1");
+      const before = editing ? Buffer.from("café\nA\n", "latin1") : Buffer.from("A\nB\n");
+      const fixture = await createFixture(before);
+      const uri = createdUri!;
+      if (scenario === "open Latin-1") {
+        await vscode.workspace.openTextDocument(uri);
+      }
+      chat = await ChatE2e.create();
+      const toolCall = editing
+        ? { name: "edit_file", arguments: { path: fixture.fileName, search: "A", replace: "X" } }
+        : { name: "apply_patch", arguments: { path: fixture.fileName, diff: scenario === "insertion"
+          ? "@@ -1,0 +2 @@\n+X" : "@@ -1 +1 @@\n-A\n+X\n@@ -2,2 +2,2 @@\n-B\n+Y" } };
+      chat.transport.respond({ toolCalls: [toolCall] }).respond({ text: "Done." });
+      const generationId = await chat.startTurn(`Apply the requested change to ${fixture.fileName}`);
+      const confirmation = await chat.waitForPostMatching("toolCallConfirmationRequired", post => post.generationId === generationId);
+      const result = await chat.settleToolCall(firstToolCall(confirmation).id, generationId);
+      await chat.waitForTerminal(generationId);
+      if (scenario === "insertion") {
+        assert.equal(result.status, "completed");
+        assert.equal(await fixture.read(), "A\nX\nB\n");
+      } else {
+        assert.match(String(result.result), editing ? /UTF-8/ : /hunk line count/);
+        assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(uri)), before);
+        assert.ok(!vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uri.toString())?.isDirty);
+      }
+    });
+  }
+
+  async function createFixture(content: string | Buffer): Promise<{
     fileName: string;
     read(): Promise<string>;
   }> {

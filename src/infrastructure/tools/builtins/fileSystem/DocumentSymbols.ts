@@ -9,7 +9,9 @@ export interface CodeSymbol {
   kind: string;
   isContainer: boolean;
   startLine: number;
+  startColumn?: number;
   endLine: number;
+  endColumn?: number;
   signature: string;
   members: CodeSymbol[];
 }
@@ -68,10 +70,7 @@ export function resolveSymbol(symbols: readonly CodeSymbol[], requested: string)
   }
   if (segments.length > 1) {
     const chain = segments.join(".");
-    const suffix = symbols.filter((symbol) => symbol.qualifiedName.endsWith(`.${chain}`));
-    if (suffix.length > 0) {
-      return suffix;
-    }
+    return symbols.filter((symbol) => symbol.qualifiedName === chain || symbol.qualifiedName.endsWith(`.${chain}`));
   }
   const byName = symbols.filter((symbol) => symbol.name === tail);
   return byName.length > 0 ? byName : symbols.filter((symbol) => symbol.name.toLowerCase() === tail.toLowerCase());
@@ -102,9 +101,11 @@ function createSymbol(raw: ToolHostDocumentSymbol, lines: readonly string[], kin
     qualifiedName: raw.name,
     kind,
     isContainer: CONTAINER_KINDS.has(kind),
+    startColumn: raw.startColumn,
+    endColumn: raw.endColumn,
     startLine: raw.startLine + 1,
     endLine: raw.endLine + 1,
-    signature: buildSignature(lines, raw.startLine, raw.nameLine),
+    signature: buildSignature(lines, raw),
     members: [],
   };
 }
@@ -119,10 +120,13 @@ function withContainer(symbol: CodeSymbol, container?: string): CodeSymbol {
   };
 }
 
-function buildSignature(lines: readonly string[], startLine: number, nameLine: number): string {
+function buildSignature(lines: readonly string[], symbol: ToolHostDocumentSymbol): string {
+  const { startLine, nameLine } = symbol;
   const lastLine = Math.min(Math.max(nameLine, startLine), startLine + 3);
   const text = lines
     .slice(startLine, lastLine + 1)
+    .map((line, index) => line.slice(index === 0 ? symbol.startColumn : undefined,
+      startLine + index === symbol.endLine ? symbol.endColumn : undefined))
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();

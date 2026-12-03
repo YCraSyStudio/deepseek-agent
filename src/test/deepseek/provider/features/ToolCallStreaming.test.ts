@@ -42,7 +42,7 @@ suite("native tool-call streaming", () => {
     } }), { headers: { "content-type": "text/event-stream" } });
     try {
       await assert.rejects(streamToolCallRound({ messages: [], tools: [tool], model: "deepseek-flash", apiKey: "fixture", baseUrl: "https://api.deepseek.com", cycleOptions: {} }), error =>
-        error instanceof Error && error.cause instanceof Error && /tool arguments exceeded their size limit/.test(error.cause.message));
+        error instanceof Error && /tool arguments exceeded their size limit/.test(error.message));
     } finally { globalThis.fetch = originalFetch; }
   });
   test("emits short assistant chunks immediately without a protocol tail buffer", async () => {

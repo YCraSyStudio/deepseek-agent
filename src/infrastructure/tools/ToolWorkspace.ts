@@ -148,7 +148,7 @@ function createValidatingWorkspaceHost(host: ToolWorkspaceHost): ToolWorkspaceHo
           return [...accepted];
         }
       : undefined,
-    readFile: async (rawPath: string) => host.readFile(await validate(rawPath)),
+    readFile: async (rawPath, options) => host.readFile(await validate(rawPath), options),
     readFilePreview: host.readFilePreview
       ? async (rawPath: string, maxBytes: number) => host.readFilePreview!(await validate(rawPath), maxBytes)
       : undefined,

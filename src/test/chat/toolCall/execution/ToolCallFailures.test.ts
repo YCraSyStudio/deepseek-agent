@@ -29,7 +29,7 @@ suite("Tool-call failure results", () => {
         budgetManager: new GenerationBudgetManager(DEFAULT_CONFIG.model, DEFAULT_CONFIG.maxTokens),
       });
       assert.ok(result); assert.equal(result.partial, true);
-      assert.match(result.error!, /Error en tool calls:.*HTTP 400/);
+      assert.match(result.error!, /Model response failed:.*HTTP 400/);
       if (partial) {assert.equal(result.toolCalls?.[0].status, "completed"); assert.ok(result.timeline.length);}
       else {assert.deepEqual(result.timeline, []);}
     });

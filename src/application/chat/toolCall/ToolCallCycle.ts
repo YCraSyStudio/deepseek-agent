@@ -37,11 +37,13 @@ export async function runToolCallCycle(options: RunToolCallCycleOptions): Promis
     cycleOptions.budgetManager?.resetOutput();
     const shouldStream = cycleOptions.streamFinalResponse === true;
     let response;
+    cycleOptions.onPhaseChange?.("model");
     if (shouldStream) {
       response = await modelClient.streamRound({ messages, tools: reasoningTools, model, cycleOptions, emitStreamEvents: true });
     } else {
       response = await modelClient.completeRound({ messages, tools: reasoningTools, model, cycleOptions });
     }
+    cycleOptions.onPhaseChange?.("generation");
     const message = response.choices[0].message;
     const finishReason = response.choices[0].finish_reason;
     if (message.tool_calls?.length && finishReason !== "tool_calls") {
@@ -118,7 +120,9 @@ export async function runToolCallCycle(options: RunToolCallCycleOptions): Promis
         cycleOptions.onTranscriptUpdate?.(structuredClone(transcript), "incomplete");
         continue;
       }
+      cycleOptions.onPhaseChange?.("tool");
       const result = redactToolOutput(await executeToolCall(toolCall));
+      cycleOptions.onPhaseChange?.("generation");
       toolCallsExecuted++;
       if (shouldRememberToolSignature(toolCall, result)) {
         if (invalidatesPriorToolSignatures(toolCall)) {mutationEpoch++;}

@@ -1,4 +1,5 @@
 import type { ToolHostCommandOptions, ToolHostCommandResult } from "@/application/ports";
+import { isUtf8 } from "node:buffer";
 import * as path from "node:path";
 import { open, realpath } from "node:fs/promises";
 import * as vscode from "vscode";
@@ -147,12 +148,16 @@ export function createVsCodeToolWorkspace(
       return results;
     },
 
-    async readFile(relativePath: string): Promise<Uint8Array> {
+    async readFile(relativePath: string, readOptions?: { requireUtf8?: boolean }): Promise<Uint8Array> {
       const externalPath = resolveAllowedExternalPath(snapshot, relativePath, options.allowOutsideWorkspace === true);
       const uri = externalPath
         ? vscode.Uri.file(externalPath)
         : toLogicalUri(await resolveAndValidateLogicalPath(snapshot, relativePath, options.unrestricted === true));
       const openDocument = findOpenTextDocument(uri);
+      // The editor buffer has already been decoded, potentially with replacement characters.
+      if (openDocument && readOptions?.requireUtf8 && !isUtf8(await vscode.workspace.fs.readFile(uri))) {
+        throw new Error("only UTF-8 text is supported");
+      }
       return openDocument
         ? Buffer.from(openDocument.getText(), "utf8")
         : vscode.workspace.fs.readFile(uri);
@@ -320,6 +325,8 @@ function toHostDocumentSymbol(symbol: vscode.DocumentSymbol | vscode.SymbolInfor
       kind: symbolKindName(symbol.kind),
       startLine: symbol.location.range.start.line,
       endLine: symbol.location.range.end.line,
+      startColumn: symbol.location.range.start.character,
+      endColumn: symbol.location.range.end.character,
       nameLine: symbol.location.range.start.line,
       children: [],
     };
@@ -329,6 +336,8 @@ function toHostDocumentSymbol(symbol: vscode.DocumentSymbol | vscode.SymbolInfor
     kind: symbolKindName(symbol.kind),
     startLine: symbol.range.start.line,
     endLine: symbol.range.end.line,
+    startColumn: symbol.range.start.character,
+    endColumn: symbol.range.end.character,
     nameLine: symbol.selectionRange.start.line,
     children: symbol.children.map(toHostDocumentSymbol),
   };

@@ -81,6 +81,7 @@ export class ToolCallSession {
       }
     };
 
+    let phase: "model" | "tool" | "generation" = "generation";
     try {
       const result = await runToolCallCycle({
         initialMessages: options.messages,
@@ -113,6 +114,7 @@ export class ToolCallSession {
           return result;
         },
         cycleOptions: {
+          onPhaseChange: value => { phase = value; },
           getToolsForRound: async () => {
             const snapshot = await options.capturePermissionSnapshot();
             this.activePermissionSnapshot = snapshot;
@@ -215,7 +217,7 @@ export class ToolCallSession {
 
       return postFinalToolCallMessage({ options, stream, result, executedToolCalls, streamedContent });
     } catch (err: unknown) {
-      return handleToolCallRunError({ err, options, stream, executedToolCalls, streamedContent });
+      return handleToolCallRunError({ err, phase, options, stream, executedToolCalls, streamedContent });
     } finally {
       this.pendingToolCallCycle = null;
       this.pendingDangerConfirmation = null;

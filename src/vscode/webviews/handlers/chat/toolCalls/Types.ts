@@ -142,6 +142,7 @@ export interface PostFinalMessageOptions {
 }
 
 export interface HandleRunErrorOptions {
+  phase?: "model" | "tool" | "generation";
   err: unknown;
   options: ToolCallRunOptions;
   stream: StreamEventEmitter;

@@ -23,6 +23,12 @@
     user-select: none;
   }
 }
+.messageListContent {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 14px;
+}
 .showEarlierMessages {
   flex: none;
   border: 1px solid var(--border-color);

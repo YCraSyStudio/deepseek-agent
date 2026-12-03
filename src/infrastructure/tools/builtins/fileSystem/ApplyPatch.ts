@@ -131,6 +131,9 @@ function parseApplyPatchArgs(args: Record<string, unknown>): ApplyPatchArgs | st
 function applyUnifiedDiff(before: string, diff: string, filePath: string): string {
   const beforeLines = splitTextLines(before);
   const diffLines = diff.replace(/\r\n/g, "\n").split("\n");
+  if (diffLines.at(-1) === "") {diffLines.pop();}
+  let oldEofMarked = false;
+  let newEofLine: number | undefined;
   const output: TextLine[] = [];
   const fallbackEnding = getPredominantLineEnding(before);
   let beforeIndex = 0;
@@ -144,25 +147,42 @@ function applyUnifiedDiff(before: string, diff: string, filePath: string): strin
       continue;
     }
 
-    const hunkMatch = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    const hunkMatch = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
     if (!hunkMatch) {
       throw new Error(`invalid unified diff for ${filePath}`);
     }
 
     sawHunk = true;
     const oldStart = Number(hunkMatch[1]);
-    const hunkStartIndex = oldStart > 0 ? oldStart - 1 : 0;
+    const oldCount = Number(hunkMatch[2] ?? 1);
+    const newCount = Number(hunkMatch[3] ?? 1);
+    const hunkStartIndex = oldCount === 0 ? oldStart : Math.max(0, oldStart - 1);
+    if (hunkStartIndex > beforeLines.length) {
+      throw new Error(`hunk starts beyond the end of ${filePath}`);
+    }
     if (hunkStartIndex < beforeIndex) {
       throw new Error(`overlapping hunk in patch for ${filePath}`);
     }
 
     output.push(...beforeLines.slice(beforeIndex, hunkStartIndex));
+    const outputStart = output.length;
     beforeIndex = hunkStartIndex;
     lineIndex += 1;
 
     while (lineIndex < diffLines.length && !diffLines[lineIndex].startsWith("@@ ")) {
       const hunkLine = diffLines[lineIndex];
-      if (hunkLine.startsWith("\\ No newline at end of file")) {
+      if (hunkLine === "\\ No newline at end of file") {
+        const side = diffLines[lineIndex - 1]?.[0];
+        if (side !== "+" && side !== "-" && side !== " ") {
+          throw new Error(`invalid newline marker in patch for ${filePath}`);
+        }
+        if (side !== "+") {
+          if (beforeIndex !== beforeLines.length || hasTrailingLineEnding(before)) {
+            throw new Error(`source newline marker does not match EOF in ${filePath}`);
+          }
+          oldEofMarked = true;
+        }
+        if (side !== "-") {newEofLine = output.length;}
         lineIndex += 1;
         continue;
       }
@@ -185,6 +205,9 @@ function applyUnifiedDiff(before: string, diff: string, filePath: string): strin
       }
       lineIndex += 1;
     }
+    if (beforeIndex - hunkStartIndex !== oldCount || output.length - outputStart !== newCount) {
+      throw new Error(`hunk line count mismatch in patch for ${filePath}`);
+    }
   }
 
   if (!sawHunk) {
@@ -192,7 +215,11 @@ function applyUnifiedDiff(before: string, diff: string, filePath: string): strin
   }
 
   output.push(...beforeLines.slice(beforeIndex));
-  return joinTextLines(output, { trailingLineEnding: hasTrailingLineEnding(before), fallback: fallbackEnding });
+  if (newEofLine !== undefined && newEofLine !== output.length) {
+    throw new Error(`target newline marker does not match EOF in ${filePath}`);
+  }
+  const trailingLineEnding = newEofLine === undefined && (oldEofMarked || hasTrailingLineEnding(before));
+  return joinTextLines(output, { trailingLineEnding, fallback: fallbackEnding });
 }
 
 function assertBeforeLine(beforeLines: readonly TextLine[], index: number, expected: string, filePath: string): void {
