@@ -24,8 +24,13 @@ interface FilePayload {
 
 suite("read file", () => {
   test("reports original binary size for a bounded preview", async () => {
-    setToolWorkspaceHost({ ...createBaseHost(path.resolve("workspace")),
-      readFilePreview: async () => ({ head: Buffer.alloc(64), tail: Buffer.alloc(64), size: 1048576 }),
+    setToolWorkspaceHost({
+      ...createBaseHost(path.resolve("workspace")),
+      readFilePreview: async () => ({
+        head: Buffer.alloc(64),
+        tail: Buffer.alloc(64),
+        size: 1048576,
+      }),
     });
     const result = parsePayload(await readFileHandler({ path: "file.bin" }));
     assert.strictEqual(result.binary, true);
@@ -46,7 +51,9 @@ suite("read file", () => {
   test("returns only the requested line range with its bounds and the file hash", async () => {
     createMemoryWorkspace({ "src/app.ts": SOURCE });
 
-    const payload = parsePayload(await readFileHandler({ path: "src/app.ts", offset: 2, limit: 2 }));
+    const payload = parsePayload(
+      await readFileHandler({ path: "src/app.ts", offset: 2, limit: 2 }),
+    );
 
     assert.strictEqual(payload.content, "two\nthree");
     assert.strictEqual(payload.startLine, 2);
@@ -70,7 +77,9 @@ suite("read file", () => {
   test("reports the end of the file on the last range", async () => {
     createMemoryWorkspace({ "src/app.ts": SOURCE });
 
-    const payload = parsePayload(await readFileHandler({ path: "src/app.ts", offset: 4, limit: 10 }));
+    const payload = parsePayload(
+      await readFileHandler({ path: "src/app.ts", offset: 4, limit: 10 }),
+    );
 
     assert.strictEqual(payload.content, "four\nfive");
     assert.strictEqual(payload.endLine, 5);
@@ -91,9 +100,13 @@ suite("read file", () => {
   });
 
   test("stops at the character budget and flags the shortened range", async () => {
-    createMemoryWorkspace({ "src/wide.txt": Array.from({ length: 6 }, () => "x".repeat(10_000)).join("\n") });
+    createMemoryWorkspace({
+      "src/wide.txt": Array.from({ length: 6 }, () => "x".repeat(10_000)).join("\n"),
+    });
 
-    const payload = parsePayload(await readFileHandler({ path: "src/wide.txt", offset: 1, limit: 6 }));
+    const payload = parsePayload(
+      await readFileHandler({ path: "src/wide.txt", offset: 1, limit: 6 }),
+    );
 
     assert.strictEqual(payload.truncated, true);
     assert.strictEqual(payload.content.split("\n").length, 4);
@@ -104,7 +117,9 @@ suite("read file", () => {
   test("normalizes CRLF and a byte order mark before counting lines", async () => {
     createMemoryWorkspace({ "src/crlf.ts": "\uFEFFone\r\ntwo\r\nthree" });
 
-    const payload = parsePayload(await readFileHandler({ path: "src/crlf.ts", offset: 2, limit: 1 }));
+    const payload = parsePayload(
+      await readFileHandler({ path: "src/crlf.ts", offset: 2, limit: 1 }),
+    );
 
     assert.strictEqual(payload.content, "two");
     assert.strictEqual(payload.totalLines, 3);
@@ -117,10 +132,22 @@ suite("read file", () => {
       await readFileHandler({ path: "src/app.ts", offset: 9 }),
       /offset 9 is past the end of 'src\/app\.ts', which has 5 lines/,
     );
-    assert.match(await readFileHandler({ path: "src/app.ts", offset: 0 }), /offset must be a positive integer/);
-    assert.match(await readFileHandler({ path: "src/app.ts", offset: 1.5 }), /offset must be a positive integer/);
-    assert.match(await readFileHandler({ path: "src/app.ts", limit: 0 }), /limit must be a positive integer/);
-    assert.match(await readFileHandler({ path: "src/app.ts", limit: 601 }), /limit must not exceed 600 lines/);
+    assert.match(
+      await readFileHandler({ path: "src/app.ts", offset: 0 }),
+      /offset must be a positive integer/,
+    );
+    assert.match(
+      await readFileHandler({ path: "src/app.ts", offset: 1.5 }),
+      /offset must be a positive integer/,
+    );
+    assert.match(
+      await readFileHandler({ path: "src/app.ts", limit: 0 }),
+      /limit must be a positive integer/,
+    );
+    assert.match(
+      await readFileHandler({ path: "src/app.ts", limit: 601 }),
+      /limit must not exceed 600 lines/,
+    );
   });
 
   test("refuses to range read a binary file or an oversized one", async () => {
@@ -142,7 +169,10 @@ suite("read file", () => {
   test("reports unreadable files", async () => {
     createMemoryWorkspace({ "src/app.ts": SOURCE });
 
-    assert.match(await readFileHandler({ path: "src/absent.ts", offset: 1 }), /^Error reading file 'src\/absent\.ts'/);
+    assert.match(
+      await readFileHandler({ path: "src/absent.ts", offset: 1 }),
+      /^Error reading file 'src\/absent\.ts'/,
+    );
   });
 
   test("requires a path parameter", async () => {
@@ -154,7 +184,11 @@ suite("read file", () => {
     const rootPath = path.resolve("C:/workspace");
     const host: ToolWorkspaceHost = {
       ...createBaseHost(rootPath),
-      readFilePreview: async () => ({ head: Buffer.from("head\n"), tail: Buffer.from("tail"), size: 900 * 1024 }),
+      readFilePreview: async () => ({
+        head: Buffer.from("head\n"),
+        tail: Buffer.from("tail"),
+        size: 900 * 1024,
+      }),
     };
     setToolWorkspaceHost(host);
 
@@ -184,7 +218,10 @@ suite("read file", () => {
     assert.match(complete.sha256 ?? "", /^[a-f0-9]{64}$/);
     assert.strictEqual(complete.truncated, false);
 
-    setToolWorkspaceHost({ ...createBaseHost(rootPath), readFile: async () => Buffer.from([0x61, 0x00, 0x62]) });
+    setToolWorkspaceHost({
+      ...createBaseHost(rootPath),
+      readFile: async () => Buffer.from([0x61, 0x00, 0x62]),
+    });
     const binary = parsePayload(await readFileHandler({ path: "src/blob.bin" }));
     assert.strictEqual(binary.binary, true);
     assert.strictEqual(binary.size, 3);
@@ -199,7 +236,10 @@ function createNumberedSource(count: number): string {
 function createMemoryWorkspace(contents: Record<string, string | Buffer>): void {
   const rootPath = path.resolve("C:/workspace");
   const files = new Map(
-    Object.entries(contents).map(([filePath, content]) => [normalizePath(filePath), Buffer.isBuffer(content) ? content : Buffer.from(content)]),
+    Object.entries(contents).map(([filePath, content]) => [
+      normalizePath(filePath),
+      Buffer.isBuffer(content) ? content : Buffer.from(content),
+    ]),
   );
 
   setToolWorkspaceHost({

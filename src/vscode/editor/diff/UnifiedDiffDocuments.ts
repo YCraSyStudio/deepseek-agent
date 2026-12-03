@@ -8,7 +8,9 @@ const HUNK_SEPARATOR = ["", "", ""];
 
 export function reconstructDiffDocuments(diff: string): DiffDocuments | null {
   const lines = diff.split("\n");
-  if (lines.at(-1) === "") {lines.pop();}
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
   if (
     lines.length < 3 ||
     !lines[0].startsWith("--- ") ||
@@ -77,7 +79,5 @@ export function reconstructDiffDocuments(diff: string): DiffDocuments | null {
     }
   }
 
-  return foundHunk && finishHunk()
-    ? { before: before.join("\n"), after: after.join("\n") }
-    : null;
+  return foundHunk && finishHunk() ? { before: before.join("\n"), after: after.join("\n") } : null;
 }

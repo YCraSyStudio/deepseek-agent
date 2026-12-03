@@ -5,14 +5,19 @@ const fs = require("fs");
 const production = process.argv.includes("--production");
 const watch = process.argv.includes("--watch");
 const coverage = process.env.DEEPSEEK_AGENT_TEST_COVERAGE === "1";
+const metafile = process.env.DEEPSEEK_AGENT_METAFILE === "1";
 
 const projectRoot = __dirname;
 
 function resolveWithExtensions(basePath) {
-  if (fs.existsSync(basePath) && fs.statSync(basePath).isFile()) { return basePath; }
+  if (fs.existsSync(basePath) && fs.statSync(basePath).isFile()) {
+    return basePath;
+  }
   for (const ext of [".ts", ".tsx", ".js", ".jsx", "/index.ts", "/index.tsx", "/index.js"]) {
     const withExt = basePath + ext;
-    if (fs.existsSync(withExt)) { return withExt; }
+    if (fs.existsSync(withExt)) {
+      return withExt;
+    }
   }
   return basePath;
 }
@@ -23,8 +28,15 @@ const aliasPlugin = {
     build.onResolve({ filter: /^@\// }, (args) => {
       return { path: resolveWithExtensions(path.resolve(projectRoot, "src", args.path.slice(2))) };
     });
+    build.onResolve({ filter: /^pac-proxy-agent$/ }, () => {
+      return {
+        path: path.resolve(projectRoot, "src", "infrastructure", "browser", "PacProxyAgentStub.ts"),
+      };
+    });
     build.onResolve({ filter: /^@webview\// }, (args) => {
-      return { path: resolveWithExtensions(path.resolve(projectRoot, "src", "ui", args.path.slice(9))) };
+      return {
+        path: resolveWithExtensions(path.resolve(projectRoot, "src", "ui", args.path.slice(9))),
+      };
     });
   },
 };
@@ -58,13 +70,20 @@ async function main() {
     platform: "node",
     outfile: "dist/extension.js",
     external: ["vscode"],
+    metafile,
     logLevel: "silent",
     plugins: [aliasPlugin, esbuildProblemMatcherPlugin],
   });
   if (watch) {
     await ctx.watch();
   } else {
-    await ctx.rebuild();
+    const result = await ctx.rebuild();
+    if (metafile && result.metafile) {
+      fs.writeFileSync(
+        path.join(projectRoot, "dist", "extension.meta.json"),
+        JSON.stringify(result.metafile),
+      );
+    }
     await ctx.dispose();
   }
 }

@@ -5,7 +5,11 @@ import { getToolWorkspaceHost } from "@/infrastructure/tools/ToolWorkspace";
 import { getErrorMessage } from "@/shared/utils/Errors";
 import { bufferLooksBinary, createStructuredResult, createUnifiedDiff } from "./StructuredResult";
 import { createHash } from "crypto";
-import { findLineEndingInsensitiveRanges, normalizeReplacementLineEndings, type TextRange } from "./LineEndings";
+import {
+  findLineEndingInsensitiveRanges,
+  normalizeReplacementLineEndings,
+  type TextRange,
+} from "./LineEndings";
 
 const MAX_MUTATION_FILE_BYTES = 16 * 1024 * 1024;
 
@@ -116,10 +120,7 @@ async function prepareEdit(
     const diff = createUnifiedDiff({ filePath: args.path, before, after });
 
     if (options.showDiffPreview) {
-      try {
-        await workspace.prepareFileDiff?.(args.path, before, after);
-      } catch {
-      }
+      await showFileDiffPreview(workspace, args.path, before, after);
     }
 
     return {
@@ -134,12 +135,24 @@ async function prepareEdit(
   }
 }
 
+async function showFileDiffPreview(
+  workspace: ReturnType<typeof getToolWorkspaceHost>,
+  filePath: string,
+  before: string,
+  after: string,
+): Promise<void> {
+  try {
+    await workspace.prepareFileDiff?.(filePath, before, after);
+  } catch {}
+}
+
 function parseEditFileArgs(args: Record<string, unknown>): EditFileArgs | string {
   const filePath = args.path;
   const search = args.search;
   const replace = args.replace;
   const replaceAll = args.replaceAll ?? false;
-  const expectedBeforeHash = typeof args.expectedBeforeHash === "string" ? args.expectedBeforeHash : undefined;
+  const expectedBeforeHash =
+    typeof args.expectedBeforeHash === "string" ? args.expectedBeforeHash : undefined;
 
   if (typeof filePath !== "string" || filePath.trim() === "") {
     return "Error: path parameter is required";
@@ -197,19 +210,23 @@ export const editFileDefinition: ToolDefinition = {
       properties: {
         path: {
           type: "string",
-          description: "Workspace-relative path. Use an absolute path only for explicitly requested external access.",
+          description:
+            "Workspace-relative path. Use an absolute path only for explicitly requested external access.",
         },
         search: {
           type: "string",
-          description: "Exact text to find. Must be non-empty. Use normal newlines; matching is line-ending-insensitive.",
+          description:
+            "Exact text to find. Must be non-empty. Use normal newlines; matching is line-ending-insensitive.",
         },
         replace: {
           type: "string",
-          description: "Replacement text. Its newlines are normalized to the file's existing style.",
+          description:
+            "Replacement text. Its newlines are normalized to the file's existing style.",
         },
         replaceAll: {
           type: "boolean",
-          description: "Replace every occurrence. Required when search text appears more than once.",
+          description:
+            "Replace every occurrence. Required when search text appears more than once.",
         },
         expectedBeforeHash: {
           type: "string",

@@ -10,7 +10,10 @@ suite("Tool flow", () => {
 
   teardown(async () => {
     if (createdUri) {
-      await vscode.workspace.fs.delete(createdUri, { useTrash: false }).then(() => undefined, () => undefined);
+      await vscode.workspace.fs.delete(createdUri, { useTrash: false }).then(
+        () => undefined,
+        () => undefined,
+      );
       createdUri = undefined;
     }
     await chat?.dispose();
@@ -21,7 +24,14 @@ suite("Tool flow", () => {
     const fixture = await createFixture("alpha\n");
     chat = await ChatE2e.create();
     chat.transport
-      .respond({ toolCalls: [{ name: "edit_file", arguments: { path: fixture.fileName, search: "alpha", replace: "beta" } }] })
+      .respond({
+        toolCalls: [
+          {
+            name: "edit_file",
+            arguments: { path: fixture.fileName, search: "alpha", replace: "beta" },
+          },
+        ],
+      })
       .respond({ text: "The note now says beta." });
 
     const generationId = await chat.startTurn(`Rename alpha to beta in ${fixture.fileName}`);
@@ -68,7 +78,14 @@ suite("Tool flow", () => {
     const fixture = await createFixture("alpha\n");
     chat = await ChatE2e.create();
     chat.transport
-      .respond({ toolCalls: [{ name: "edit_file", arguments: { path: fixture.fileName, search: "alpha", replace: "destroyed" } }] })
+      .respond({
+        toolCalls: [
+          {
+            name: "edit_file",
+            arguments: { path: fixture.fileName, search: "alpha", replace: "destroyed" },
+          },
+        ],
+      })
       .respond({ text: "The edit was not applied." });
 
     const generationId = await chat.startTurn(`Overwrite ${fixture.fileName}`);
@@ -85,7 +102,12 @@ suite("Tool flow", () => {
     assert.equal((await chat.waitForTerminal(generationId)).status, "completed");
   });
 
-  for (const scenario of ["closed Latin-1", "open Latin-1", "incomplete patch", "insertion"] as const) {
+  for (const scenario of [
+    "closed Latin-1",
+    "open Latin-1",
+    "incomplete patch",
+    "insertion",
+  ] as const) {
     test(`preserves file integrity through chat for ${scenario}`, async () => {
       const editing = scenario.endsWith("Latin-1");
       const before = editing ? Buffer.from("café\nA\n", "latin1") : Buffer.from("A\nB\n");
@@ -97,11 +119,24 @@ suite("Tool flow", () => {
       chat = await ChatE2e.create();
       const toolCall = editing
         ? { name: "edit_file", arguments: { path: fixture.fileName, search: "A", replace: "X" } }
-        : { name: "apply_patch", arguments: { path: fixture.fileName, diff: scenario === "insertion"
-          ? "@@ -1,0 +2 @@\n+X" : "@@ -1 +1 @@\n-A\n+X\n@@ -2,2 +2,2 @@\n-B\n+Y" } };
+        : {
+            name: "apply_patch",
+            arguments: {
+              path: fixture.fileName,
+              diff:
+                scenario === "insertion"
+                  ? "@@ -1,0 +2 @@\n+X"
+                  : "@@ -1 +1 @@\n-A\n+X\n@@ -2,2 +2,2 @@\n-B\n+Y",
+            },
+          };
       chat.transport.respond({ toolCalls: [toolCall] }).respond({ text: "Done." });
-      const generationId = await chat.startTurn(`Apply the requested change to ${fixture.fileName}`);
-      const confirmation = await chat.waitForPostMatching("toolCallConfirmationRequired", post => post.generationId === generationId);
+      const generationId = await chat.startTurn(
+        `Apply the requested change to ${fixture.fileName}`,
+      );
+      const confirmation = await chat.waitForPostMatching(
+        "toolCallConfirmationRequired",
+        (post) => post.generationId === generationId,
+      );
       const result = await chat.settleToolCall(firstToolCall(confirmation).id, generationId);
       await chat.waitForTerminal(generationId);
       if (scenario === "insertion") {
@@ -110,7 +145,10 @@ suite("Tool flow", () => {
       } else {
         assert.match(String(result.result), editing ? /UTF-8/ : /hunk line count/);
         assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(uri)), before);
-        assert.ok(!vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uri.toString())?.isDirty);
+        assert.ok(
+          !vscode.workspace.textDocuments.find((doc) => doc.uri.toString() === uri.toString())
+            ?.isDirty,
+        );
       }
     });
   }
@@ -126,17 +164,23 @@ suite("Tool flow", () => {
     await vscode.workspace.fs.writeFile(createdUri, Buffer.from(content));
     return {
       fileName,
-      read: async () => Buffer.from(await vscode.workspace.fs.readFile(createdUri!)).toString("utf8"),
+      read: async () =>
+        Buffer.from(await vscode.workspace.fs.readFile(createdUri!)).toString("utf8"),
     };
   }
 });
 
-function firstToolCall(post: PostedMessage): { id: string; function: { name: string; arguments: string } } {
+function firstToolCall(post: PostedMessage): {
+  id: string;
+  function: { name: string; arguments: string };
+} {
   const toolCalls = Array.isArray(post.toolCalls)
-    ? post.toolCalls as Array<{ id: string; function: { name: string; arguments: string } }>
+    ? (post.toolCalls as Array<{ id: string; function: { name: string; arguments: string } }>)
     : [];
   const [first] = toolCalls;
-  if (!first) {throw new Error("The confirmation event did not include a tool call");}
+  if (!first) {
+    throw new Error("The confirmation event did not include a tool call");
+  }
   return first;
 }
 
