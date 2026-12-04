@@ -16,6 +16,7 @@ import { ConversationState } from "@/application/chat/ConversationState";
 import { GenerationBudgetManager } from "@/application/chat/context/GenerationBudgetManager";
 import type { ModelProvider } from "@/application/ports";
 import { editFileHandlerForced } from "@/infrastructure/tools/builtins/fileSystem/EditFile";
+import { readFunctionHandler } from "@/infrastructure/tools/builtins/fileSystem/ReadFunction";
 import { searchContentHandler } from "@/infrastructure/tools/builtins/fileSystem/SearchContent";
 import { runWithToolWorkspaceHost } from "@/infrastructure/tools/ToolWorkspace";
 import { createVsCodeToolWorkspace } from "@/vscode/tools/VsCodeToolWorkspace";
@@ -200,6 +201,72 @@ suite("Extension integration", () => {
       path.resolve(externalPath),
     );
     assert.strictEqual(await permissiveHost.isPathInsideWorkspace!(externalPath), false);
+  });
+
+  test("resolves native TypeScript class methods without falling back to another class", async () => {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(folder);
+    const name = "symbol-members-" + randomUUID() + ".ts";
+    const uri = vscode.Uri.joinPath(folder.uri, name);
+    await vscode.workspace.fs.writeFile(
+      uri,
+      Buffer.from(
+        'export class A { run() { return "A.run"; } }\n' +
+          'export class B { other() { return "B.other"; } }\n',
+      ),
+    );
+    try {
+      const languageFeatures = vscode.extensions.getExtension(
+        "vscode.typescript-language-features",
+      );
+      assert.ok(languageFeatures, "The built-in TypeScript symbol provider is required");
+      await languageFeatures.activate();
+      await vscode.workspace.openTextDocument(uri);
+
+      // Allow the built-in TypeScript server to start, but check the raw provider before the adapter.
+      const deadline = Date.now() + 10_000;
+      while (true) {
+        const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
+          "vscode.executeDocumentSymbolProvider",
+          uri,
+        );
+        if (
+          symbols
+            ?.find((symbol) => symbol.name === "A")
+            ?.children?.some((child) => child.name === "run")
+        ) {
+          break;
+        }
+        assert.ok(Date.now() < deadline, "The raw symbol provider did not return A.run");
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+
+      const host = createVsCodeToolWorkspace();
+      for (const [qualified, code] of [
+        ["A.run", 'run() { return "A.run"; }'],
+        ["B.other", 'other() { return "B.other"; }'],
+      ] as const) {
+        const result = JSON.parse(
+          await runWithToolWorkspaceHost(host, () =>
+            readFunctionHandler({ path: name, names: [qualified] }),
+          ),
+        );
+        assert.strictEqual(result.missing, undefined);
+        assert.deepStrictEqual(
+          result.matched.map((entry: { code: string }) => entry.code),
+          [code],
+        );
+      }
+      const missing = JSON.parse(
+        await runWithToolWorkspaceHost(host, () =>
+          readFunctionHandler({ path: name, names: ["B.run"] }),
+        ),
+      );
+      assert.deepStrictEqual(missing.matched, []);
+      assert.deepStrictEqual(missing.missing, ["B.run"]);
+    } finally {
+      await vscode.workspace.fs.delete(uri, { useTrash: false });
+    }
   });
 
   test("reads only bounded head and tail excerpts for large local files", async () => {

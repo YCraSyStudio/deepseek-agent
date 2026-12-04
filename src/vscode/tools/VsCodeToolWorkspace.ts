@@ -470,7 +470,8 @@ export function createVsCodeToolWorkspace(
 function toHostDocumentSymbol(
   symbol: vscode.DocumentSymbol | vscode.SymbolInformation,
 ): ToolHostDocumentSymbol {
-  if (symbol instanceof vscode.SymbolInformation) {
+  // The VS Code command can return SymbolInformation instances with a full symbol tree.
+  if (!("children" in symbol)) {
     return {
       name: symbol.name,
       kind: symbolKindName(symbol.kind),
