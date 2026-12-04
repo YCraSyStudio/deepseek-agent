@@ -299,6 +299,31 @@ suite("apply_patch tool", () => {
     assert.strictEqual(files.get("README.md"), "beta");
   });
 
+  test("rejects a Latin-1 file before preview or write even when the changed line is ASCII", async () => {
+    let bytes = Buffer.from("café\nA\n", "latin1");
+    const original = Buffer.from(bytes);
+    const previews: string[] = [];
+    const host = createMemoryWorkspaceHost(
+      workspaceRoot,
+      new Map([["note", "café\nA\n"]]),
+      previews,
+    );
+    host.readFile = async () => bytes;
+    host.writeFile = async (_path, content) => {
+      bytes = Buffer.from(content);
+    };
+    setToolWorkspaceHost(host);
+    const args = { path: "note", diff: "@@ -2 +2 @@\n-A\n+X" };
+    assert.match(await applyPatchHandler(args), /only UTF-8 text is supported/);
+    assert.match(await applyPatchHandlerForced(args), /only UTF-8 text is supported/);
+    assert.deepStrictEqual(previews, []);
+    assert.deepStrictEqual(bytes, original);
+
+    bytes = Buffer.from("café\nA\n");
+    assert.strictEqual(JSON.parse(await applyPatchHandlerForced(args)).type, "filePatch");
+    assert.deepStrictEqual(bytes, Buffer.from("café\nX\n"));
+  });
+
   test("rejects binary and oversized files", async () => {
     const files = new Map<string, string>([["README.md", "\u0000alpha"]]);
     setToolWorkspaceHost(createMemoryWorkspaceHost(workspaceRoot, files));

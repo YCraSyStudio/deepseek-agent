@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import { isUtf8 } from "node:buffer";
 import type { ToolDefinition } from "@/contracts";
 import type { RegisteredTool, ToolMetadata } from "@/application/tools/Types";
 import { getToolWorkspaceHost } from "@/infrastructure/tools/ToolWorkspace";
@@ -87,9 +88,13 @@ async function preparePatch(
     if (metadata.size > MAX_MUTATION_FILE_BYTES) {
       return `Error applying patch to '${args.path}': files larger than 16 MiB are not supported`;
     }
-    const content = await workspace.readFile(args.path);
+    const content = await workspace.readFile(args.path, { requireUtf8: true });
     if (bufferLooksBinary(content)) {
       return `Error applying patch to '${args.path}': binary files are not supported`;
+    }
+
+    if (!isUtf8(content)) {
+      throw new Error("only UTF-8 text is supported");
     }
 
     const before = Buffer.from(content).toString("utf-8");
@@ -263,7 +268,7 @@ export const applyPatchDefinition: ToolDefinition = {
   function: {
     name: "apply_patch",
     description:
-      "Apply a unified diff to one existing text file. Line endings are matched and preserved automatically; never inspect or adapt LF/CRLF before using this tool. Read the file first and pass expectedBeforeHash from read_file when possible. Shows a native diff preview and requires user confirmation before writing.",
+      "Apply a unified diff to one existing UTF-8 text file. Line endings are matched and preserved automatically; never inspect or adapt LF/CRLF before using this tool. Read the file first and pass expectedBeforeHash from read_file when possible. Shows a native diff preview and requires user confirmation before writing.",
     strict: true,
     parameters: {
       type: "object",

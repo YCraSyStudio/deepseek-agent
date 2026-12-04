@@ -5,6 +5,7 @@
         "src/test/**/*.test.ts",
         "src/test/integration/PackagedRunner.ts",
         "scripts/*.{mjs,cjs}",
+        "src/infrastructure/browser/PacProxyAgentStub.ts",
         "src/test/support/VsCodeMock.ts",
         "src/test/support/MarkdownAdapterMock.ts",
         "src/test/support/StorageFsFaults.ts",

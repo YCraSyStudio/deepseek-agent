@@ -37,14 +37,17 @@ export function bufferLooksBinary(buffer: Uint8Array): boolean {
   return false;
 }
 
-export function toTextPreview(content: string): { content: string; truncated: boolean } {
-  if (content.length <= MAX_TEXT_CHARS) {
+export function toTextPreview(
+  content: string,
+  maxChars = MAX_TEXT_CHARS,
+): { content: string; truncated: boolean } {
+  if (content.length <= maxChars) {
     return { content, truncated: false };
   }
-  return {
-    content: content.slice(0, MAX_TEXT_CHARS),
-    truncated: true,
-  };
+  // Do not leave an unmatched high surrogate at the clipping boundary.
+  const last = content.charCodeAt(maxChars - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? maxChars - 1 : maxChars;
+  return { content: content.slice(0, end), truncated: true };
 }
 
 export function createUnifiedDiff(options: {

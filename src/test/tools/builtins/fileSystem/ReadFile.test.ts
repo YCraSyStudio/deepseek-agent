@@ -82,6 +82,19 @@ suite("read file", () => {
     assert.match(await readFileHandler({ path: "note" }), /not valid UTF-8/);
   });
 
+  test("does not split an emoji at the text preview or line-range character limit", async () => {
+    for (const [limit, args] of [
+      [120_000, {}],
+      [48 * 1024, { offset: 1 }],
+    ] as const) {
+      const prefix = "A".repeat(limit - 1);
+      createMemoryWorkspace({ note: prefix + "😀Z" });
+      const result = parsePayload(await readFileHandler({ path: "note", ...args }));
+      assert.strictEqual(result.truncated, true);
+      assert.strictEqual(result.content, prefix);
+    }
+  });
+
   test("reads the whole file when no range is requested", async () => {
     createMemoryWorkspace({ "src/app.ts": SOURCE });
 

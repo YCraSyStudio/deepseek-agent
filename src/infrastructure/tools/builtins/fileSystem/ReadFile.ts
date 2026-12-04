@@ -126,11 +126,7 @@ async function readLineRange(
     characters += line.length + 1;
   }
 
-  let text = selected.join("\n");
-  if (text.length > MAX_RANGE_CHARS) {
-    text = text.slice(0, MAX_RANGE_CHARS);
-    clipped = true;
-  }
+  const text = toTextPreview(selected.join("\n"), MAX_RANGE_CHARS);
   const endLine = startIndex + selected.length;
 
   return createStructuredResult("file", {
@@ -142,8 +138,8 @@ async function readLineRange(
     endLine,
     hasMore: endLine < lines.length,
     sha256: createHash("sha256").update(content).digest("hex"),
-    ...(clipped ? { truncated: true } : {}),
-    content: text,
+    ...(clipped || text.truncated ? { truncated: true } : {}),
+    content: text.content,
   });
 }
 
