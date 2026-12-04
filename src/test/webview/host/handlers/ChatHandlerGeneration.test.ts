@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import type * as vscode from "vscode";
@@ -21,6 +21,7 @@ import { resetVsCodeMock } from "../../../support/VsCodeMock";
 
 suite("chat handler generation pipeline", () => {
   let root: string;
+  let previousMode: string | undefined;
   let previousData: string | undefined;
   let config: AppConfig;
   let settings: SettingsRepository;
@@ -64,7 +65,9 @@ suite("chat handler generation pipeline", () => {
   setup(async () => {
     resetVsCodeMock();
     root = await mkdtemp(path.join(tmpdir(), "chat-handler-generation-"));
+    previousMode = process.env.NODE_ENV;
     previousData = process.env.DEEPSEEK_AGENT_USER_DATA_DIR;
+    process.env.NODE_ENV = "test";
     process.env.DEEPSEEK_AGENT_USER_DATA_DIR = root;
     config = { ...DEFAULT_CONFIG, historyEnabled: false };
     settings = {
@@ -127,13 +130,21 @@ suite("chat handler generation pipeline", () => {
   teardown(async () => {
     releaseHold();
     await handler.shutdown().catch(() => undefined);
-    if (previousData === undefined) {
-      delete process.env.DEEPSEEK_AGENT_USER_DATA_DIR;
-    } else {
-      process.env.DEEPSEEK_AGENT_USER_DATA_DIR = previousData;
+    try {
+      await rm(root, { recursive: true, force: true });
+    } finally {
+      if (previousMode === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = previousMode;
+      }
+      if (previousData === undefined) {
+        delete process.env.DEEPSEEK_AGENT_USER_DATA_DIR;
+      } else {
+        process.env.DEEPSEEK_AGENT_USER_DATA_DIR = previousData;
+      }
+      resetVsCodeMock();
     }
-    resetVsCodeMock();
-    await rm(root, { recursive: true, force: true });
   });
 
   function releaseHold() {
@@ -272,6 +283,7 @@ suite("chat handler generation pipeline", () => {
     });
     await waitFor(() => posts.some((post) => post.type === "streamDone"), "persistent streamDone");
     assert.deepEqual(archived, ["chat-1"]);
+    assert.ok((await stat(path.join(root, "history", "chat-1", "manifest.json"))).isFile());
     assert.equal(requests[0].model, config.model);
     assert.deepEqual(requests[0].thinking, { type: "enabled" });
     assert.equal(acceptedPost()?.conversationId, "chat-1");

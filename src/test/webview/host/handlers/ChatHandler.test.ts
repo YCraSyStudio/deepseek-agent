@@ -13,6 +13,7 @@ import { resetVsCodeMock } from "../../../support/VsCodeMock";
 
 suite("chat handler host surface", () => {
   let root: string;
+  let previousMode: string | undefined;
   let previousData: string | undefined;
   let config: AppConfig;
   let settings: SettingsRepository;
@@ -25,7 +26,9 @@ suite("chat handler host surface", () => {
   setup(async () => {
     resetVsCodeMock();
     root = await mkdtemp(path.join(tmpdir(), "chat-handler-"));
+    previousMode = process.env.NODE_ENV;
     previousData = process.env.DEEPSEEK_AGENT_USER_DATA_DIR;
+    process.env.NODE_ENV = "test";
     process.env.DEEPSEEK_AGENT_USER_DATA_DIR = root;
     config = { ...DEFAULT_CONFIG, historyEnabled: true };
     settings = {
@@ -84,13 +87,21 @@ suite("chat handler host surface", () => {
 
   teardown(async () => {
     handler.detachWebview(view);
-    if (previousData === undefined) {
-      delete process.env.DEEPSEEK_AGENT_USER_DATA_DIR;
-    } else {
-      process.env.DEEPSEEK_AGENT_USER_DATA_DIR = previousData;
+    try {
+      await rm(root, { recursive: true, force: true });
+    } finally {
+      if (previousMode === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = previousMode;
+      }
+      if (previousData === undefined) {
+        delete process.env.DEEPSEEK_AGENT_USER_DATA_DIR;
+      } else {
+        process.env.DEEPSEEK_AGENT_USER_DATA_DIR = previousData;
+      }
+      resetVsCodeMock();
     }
-    resetVsCodeMock();
-    await rm(root, { recursive: true, force: true });
   });
 
   function send(message: Record<string, unknown>) {
