@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import type * as vscode from "vscode";
+import { runToolCallCycle } from "@/application/chat/toolCall/ToolCallCycle";
+import type { ChatCompletionResponse } from "@/contracts";
 import {
   cancelGeneration,
   postAvailableTools,
@@ -362,6 +364,115 @@ suite("conversation controls and tool outcomes", () => {
     assert.equal(emitter.calls[0][0], "error");
     assert.equal(events.filter((event) => event.type === "addMessage").length, 1);
   });
+
+  test("keeps a completed tool result when the following model round fails", async () => {
+    let phase: "model" | "tool" | "generation" = "generation";
+    let rounds = 0;
+    const executions = new Map<string, StoredExecution>();
+    const toolResponse: ChatCompletionResponse = {
+      id: "response-1",
+      object: "chat.completion",
+      created: 1,
+      model: "model",
+      choices: [
+        {
+          index: 0,
+          finish_reason: "tool_calls",
+          message: {
+            role: "assistant",
+            content: null,
+            tool_calls: [
+              {
+                id: "call-1",
+                type: "function",
+                function: { name: "read_file", arguments: '{"path":"a.ts"}' },
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    await assert.rejects(
+      runToolCallCycle({
+        initialMessages: [{ role: "user", content: "read a.ts" }],
+        tools: [
+          {
+            type: "function" as const,
+            function: {
+              name: "read_file",
+              description: "Read a file",
+              parameters: {
+                type: "object",
+                properties: { path: { type: "string" } },
+                required: ["path"],
+              },
+            },
+          },
+        ],
+        model: "model",
+        modelClient: {
+          completeRound: async () => {
+            rounds += 1;
+            if (rounds === 1) {
+              return toolResponse;
+            }
+            throw new Error("provider exploded");
+          },
+          streamRound: async () => {
+            throw new Error("unexpected stream");
+          },
+        },
+        executeToolCall: async (toolCall) => {
+          executions.set(toolCall.id, {
+            toolCallId: toolCall.id,
+            toolName: toolCall.function.name,
+            arguments: toolCall.function.arguments,
+            status: "completed",
+            result: "file contents",
+          });
+          return "file contents";
+        },
+        cycleOptions: {
+          onPhaseChange: (value) => {
+            phase = value;
+          },
+        },
+      }),
+      /provider exploded/,
+    );
+
+    const events: Array<Record<string, unknown>> = [];
+    const emitter = stream();
+    const failed = handleToolCallRunError({
+      err: new Error("provider exploded"),
+      phase,
+      options: options({
+        eventSink: {
+          publish: (event) => {
+            events.push(event);
+          },
+        },
+      }),
+      stream: emitter.stream,
+      executedToolCalls: executions,
+      streamedContent: "",
+    });
+
+    assert.equal(rounds, 2);
+    assert.equal(phase, "model");
+    assert.equal(executions.get("call-1")?.status, "completed");
+    assert.equal(executions.get("call-1")?.result, "file contents");
+    assert.equal(failed?.error?.startsWith("Model response failed:"), true);
+    assert.equal(String(failed?.error).includes("Tool execution failed"), false);
+    const message = events.find((event) => event.type === "addMessage")?.message as
+      { toolCalls?: StoredExecution[] } | undefined;
+    assert.deepEqual(
+      message?.toolCalls?.map((call) => [call.toolCallId, call.status, call.result]),
+      [["call-1", "completed", "file contents"]],
+    );
+  });
+
   test("publishes interrupted tool results when cancellation was not initiated by the host", () => {
     const events: Array<Record<string, unknown>> = [];
     const executions = new Map<string, StoredExecution>([
