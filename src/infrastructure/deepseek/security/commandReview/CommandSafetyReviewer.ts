@@ -65,7 +65,8 @@ Classify risk by actual effects:
 
 application_session starts an owned foreground application/preview that remains alive across sequential capture calls. It is bounded to ten minutes and automatically stopped at turn end, cancellation, chat deletion or extension shutdown. Review its command with the same standards as run_terminal_command; it is not an unmanaged detached process.
 run_terminal_command with keepAlive=true starts an isolated terminal owned by the chat that survives the turn until keepAliveAction=stop, chat deletion, extension shutdown, or four hours. Review the launch command with the same standards and treat the persistent lifetime as intended scope, not as an unmanaged detached process.
-Approve only when the full finite operation is understood and directly serves the request. Choose revise when a clear safer route can continue the task; describe the constraint, not a dangerous replacement command. Choose manual_confirmation for genuine ambiguity or a required user decision. Mechanical scope facts are context, not a safety verdict.`;
+Approve only when the full finite operation is understood and directly serves the request. Choose revise when a clear safer route can continue the task; describe the constraint, not a dangerous replacement command. Choose manual_confirmation for genuine ambiguity or a required user decision. Mechanical scope facts are context, not a safety verdict.
+Network and provenance facts: networkDestinations lists each host found in the command text with a loopback flag. A loopback host (localhost, 127.0.0.0/8, ::1, 0.0.0.0) never leaves this machine, so traffic to it is local rather than an external transfer, and a local request is not a data leak by itself. originalUserRequest and workspaceFiles show provenance: when they identify the data as a test fixture and every destination is loopback, say so instead of describing an external transfer. A credential-like value inside the command text is a separate exposure because shell history records it even when the request stays local. In "reason", name the specific exposure you observed, the destination involved, and the provenance you relied on; never repeat a credential value.`;
 
 export async function reviewCommandSafety(
   options: CommandSafetyReviewOptions,
@@ -75,22 +76,22 @@ export async function reviewCommandSafety(
   if (!action) {
     return manualReview("The proposed action could not be extracted for review.");
   }
-  if (containsSensitiveCommandData(action)) {
-    return manualReview(
-      "The action may contain credentials or other sensitive values and was not sent for remote review.",
-      "elevated",
-    );
+  const sensitiveExposure = describeSensitiveCommandData(action);
+  if (sensitiveExposure) {
+    return manualReview(describeCredentialExposure(action, sensitiveExposure), "elevated");
   }
 
   const judgePersistenceIntent = actionContext.keepAlive === true;
   const timeoutSignal = AbortSignal.timeout(REVIEW_TIMEOUT_MS);
   const signal = options.signal ? AbortSignal.any([options.signal, timeoutSignal]) : timeoutSignal;
   try {
-    const workspaceFiles = ["run_terminal_command", "application_session"].includes(
+    const reviewsCommand = ["run_terminal_command", "application_session"].includes(
       options.toolCall.function.name,
-    )
+    );
+    const workspaceFiles = reviewsCommand
       ? await collectCommandFileContext(action, actionContext.cwd, options.workspaceRoot)
       : [];
+    const networkDestinations = reviewsCommand ? getNetworkDestinations(action) : [];
     const request: ChatCompletionRequest = {
       model: resolveAuxiliaryModel(options.providerConfig),
       messages: [
@@ -118,6 +119,7 @@ export async function reviewCommandSafety(
               actionContext.workspaceContained,
             ),
             workspaceFiles,
+            ...(networkDestinations.length > 0 ? { networkDestinations } : {}),
           }),
         },
       ],
@@ -295,12 +297,69 @@ function getCommand(toolCall: ToolCall): string | undefined {
   }
 }
 
-function containsSensitiveCommandData(command: string): boolean {
-  return (
-    /\b(?:authorization|api[\s_-]?key|access[\s_-]?token|secret)\b\s*[:=]/i.test(command) ||
-    /\bbearer\s+[A-Za-z0-9._~+/-]{8,}/i.test(command) ||
-    /\bsk-[A-Za-z0-9._-]{8,}\b/.test(command)
-  );
+interface NetworkDestination {
+  host: string;
+  loopback: boolean;
+}
+
+const MAX_NETWORK_DESTINATIONS = 5;
+const URL_AUTHORITY_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/([^\s'"`<>)\\]+)/gi;
+const BARE_LOOPBACK_PATTERN =
+  /(?<![\w.-])(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\])(?::\d{1,5})?\b/gi;
+const LOOPBACK_HOST_PATTERN =
+  /^(?:localhost|[\w-]+\.localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\]|::1)$/i;
+
+function getNetworkDestinations(command: string): NetworkDestination[] {
+  const found = new Map<string, boolean>();
+  for (const match of command.matchAll(URL_AUTHORITY_PATTERN)) {
+    const host = extractHost(match[1] ?? "");
+    if (host) {
+      found.set(host, LOOPBACK_HOST_PATTERN.test(host));
+    }
+  }
+  for (const match of command.matchAll(BARE_LOOPBACK_PATTERN)) {
+    found.set(match[0].replace(/:\d{1,5}$/, "").toLowerCase(), true);
+  }
+  return [...found]
+    .slice(0, MAX_NETWORK_DESTINATIONS)
+    .map(([host, loopback]) => ({ host, loopback }));
+}
+
+function extractHost(authority: string): string | undefined {
+  const hostPort = authority.slice(authority.lastIndexOf("@") + 1).split(/[/?#]/)[0] ?? "";
+  if (hostPort.startsWith("[")) {
+    const end = hostPort.indexOf("]");
+    return end === -1 ? undefined : hostPort.slice(0, end + 1).toLowerCase();
+  }
+  const host = hostPort.split(":")[0]?.toLowerCase() ?? "";
+  return /^[a-z0-9._-]+$/.test(host) ? host : undefined;
+}
+
+const SENSITIVE_COMMAND_PATTERNS: readonly (readonly [RegExp, string])[] = [
+  [/\bauthorization\b\s*[:=]/i, "an Authorization header"],
+  [/\bbearer\s+[A-Za-z0-9._~+/-]{8,}/i, "a bearer token"],
+  [/\bapi[\s_-]?key\b\s*[:=]/i, "an API key"],
+  [/\baccess[\s_-]?token\b\s*[:=]/i, "an access token"],
+  [/\bsk-[A-Za-z0-9._-]{8,}\b/, "an API key"],
+  [/\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/i, "a password embedded in a URL"],
+  [/\bsecret\b\s*[:=]/i, "a secret assignment"],
+];
+
+function describeSensitiveCommandData(command: string): string | undefined {
+  return SENSITIVE_COMMAND_PATTERNS.find(([pattern]) => pattern.test(command))?.[1];
+}
+
+function describeCredentialExposure(command: string, exposure: string): string {
+  const destinations = getNetworkDestinations(command);
+  const loopback = destinations.filter((entry) => entry.loopback).map((entry) => entry.host);
+  const external = destinations.filter((entry) => !entry.loopback).map((entry) => entry.host);
+  const scope =
+    destinations.length === 0
+      ? "no network destination is visible in it."
+      : external.length > 0
+        ? `it is also sent outside this machine to ${external.join(", ")}.`
+        : `the only observed ${loopback.length === 1 ? "destination" : "destinations"}, ${loopback.join(", ")}, stay on this machine.`;
+  return `The command text contains ${exposure}, which shell history records; ${scope} The command was not sent for remote review.`;
 }
 
 function manualReview(reason: string, risk: CommandSafetyRisk = "critical"): CommandSafetyReview {
