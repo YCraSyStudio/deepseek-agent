@@ -37,8 +37,7 @@ export function bufferLooksBinary(buffer: Uint8Array): boolean {
   return false;
 }
 
-export function toTextPreview(buffer: Uint8Array): { content: string; truncated: boolean } {
-  const content = Buffer.from(buffer).toString("utf-8");
+export function toTextPreview(content: string): { content: string; truncated: boolean } {
   if (content.length <= MAX_TEXT_CHARS) {
     return { content, truncated: false };
   }
@@ -72,7 +71,17 @@ export function createUnifiedDiff(options: {
   const diffLines = [`--- a/${options.filePath}`, `+++ b/${options.filePath}`];
   const hunks = buildDiffHunks(operations);
   const totalLines =
-    diffLines.length + hunks.reduce((sum, hunk) => sum + 1 + hunk.operations.length, 0);
+    diffLines.length +
+    hunks.reduce(
+      (sum, hunk) =>
+        sum +
+        1 +
+        hunk.operations.reduce(
+          (size, operation) => size + (operation.text.endsWith("\n") ? 1 : 2),
+          0,
+        ),
+      0,
+    );
   for (const hunk of hunks) {
     if (diffLines.length >= MAX_DIFF_LINES) {
       break;
@@ -82,7 +91,12 @@ export function createUnifiedDiff(options: {
       if (diffLines.length >= MAX_DIFF_LINES) {
         break;
       }
-      diffLines.push(`${getDiffPrefix(operation.type)}${operation.text}`);
+      const terminated = operation.text.endsWith("\n");
+      const text = terminated ? operation.text.slice(0, -1) : operation.text;
+      diffLines.push(`${getDiffPrefix(operation.type)}${text}`);
+      if (!terminated && diffLines.length < MAX_DIFF_LINES) {
+        diffLines.push("\\ No newline at end of file");
+      }
     }
   }
   if (totalLines > diffLines.length) {
@@ -93,7 +107,8 @@ export function createUnifiedDiff(options: {
 }
 
 function splitDiffLines(content: string): string[] {
-  return content.length === 0 ? [] : content.split("\n");
+  // Keep the terminator in the comparison so an EOF-only change is not lost.
+  return content.match(/[^\n]*\n|[^\n]+$/g) ?? [];
 }
 
 type DiffOperation = {
@@ -284,9 +299,9 @@ function buildDiffHunks(operations: DiffOperation[]): DiffHunk[] {
     const newCount = hunkOperations.filter((operation) => operation.type !== "remove").length;
     const first = hunkOperations[0];
     return {
-      oldStart: first.oldLine,
+      oldStart: first.oldLine - (oldCount === 0 ? 1 : 0),
       oldCount,
-      newStart: first.newLine,
+      newStart: first.newLine - (newCount === 0 ? 1 : 0),
       newCount,
       operations: hunkOperations,
     };

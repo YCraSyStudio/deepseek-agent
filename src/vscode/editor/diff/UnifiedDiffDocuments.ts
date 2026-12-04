@@ -23,6 +23,8 @@ export function reconstructDiffDocuments(diff: string): DiffDocuments | null {
   const before: string[] = [];
   const after: string[] = [];
   let foundHunk = false;
+  let oldNoNewline = false;
+  let newNoNewline = false;
   let oldCount = 0;
   let newCount = 0;
   let expectedOldCount = 0;
@@ -53,7 +55,10 @@ export function reconstructDiffDocuments(diff: string): DiffDocuments | null {
     if (!foundHunk) {
       return null;
     }
-    if (line.startsWith("\\")) {
+    if (line === "\\ No newline at end of file") {
+      const prefix = lines[index - 1]?.[0];
+      oldNoNewline ||= prefix === "-" || prefix === " ";
+      newNoNewline ||= prefix === "+" || prefix === " ";
       continue;
     }
 
@@ -79,5 +84,13 @@ export function reconstructDiffDocuments(diff: string): DiffDocuments | null {
     }
   }
 
-  return foundHunk && finishHunk() ? { before: before.join("\n"), after: after.join("\n") } : null;
+  if (!foundHunk || !finishHunk()) {
+    return null;
+  }
+  // Old saved diffs did not encode EOF information. Keep their excerpt behavior.
+  const explicitEof = oldNoNewline || newNoNewline;
+  return {
+    before: before.join("\n") + (explicitEof && !oldNoNewline && oldCount ? "\n" : ""),
+    after: after.join("\n") + (explicitEof && !newNoNewline && newCount ? "\n" : ""),
+  };
 }

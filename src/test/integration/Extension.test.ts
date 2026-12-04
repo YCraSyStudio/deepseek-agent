@@ -15,6 +15,7 @@ import { DEFAULT_CONFIG } from "@/contracts/Config";
 import { ConversationState } from "@/application/chat/ConversationState";
 import { GenerationBudgetManager } from "@/application/chat/context/GenerationBudgetManager";
 import type { ModelProvider } from "@/application/ports";
+import { editFileHandlerForced } from "@/infrastructure/tools/builtins/fileSystem/EditFile";
 import { searchContentHandler } from "@/infrastructure/tools/builtins/fileSystem/SearchContent";
 import { runWithToolWorkspaceHost } from "@/infrastructure/tools/ToolWorkspace";
 import { createVsCodeToolWorkspace } from "@/vscode/tools/VsCodeToolWorkspace";
@@ -219,6 +220,73 @@ suite("Extension integration", () => {
       assert.match(Buffer.from(preview.head).toString("utf8"), /^\{/);
       assert.match(Buffer.from(preview.tail!).toString("utf8"), /}\s*$/);
     } finally {
+      await vscode.workspace.fs.delete(uri, { useTrash: false });
+    }
+  });
+
+  test("edits mixed line endings byte-for-byte in clean open and closed files", async () => {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(folder);
+    const before = Buffer.from("A\nB\nA\r\nB\r\n");
+    const expected = Buffer.from("X\nX\r\n");
+    const host = createVsCodeToolWorkspace();
+    for (const open of [false, true]) {
+      const name = "mixed-" + randomUUID() + ".txt";
+      const uri = vscode.Uri.joinPath(folder.uri, name);
+      await vscode.workspace.fs.writeFile(uri, before);
+      try {
+        if (open) {
+          const document = await vscode.workspace.openTextDocument(uri);
+          await vscode.window.showTextDocument(document);
+          assert.strictEqual(document.isDirty, false);
+        }
+        const args = { path: name, search: "A\nB", replace: "X" };
+        const ambiguous = await runWithToolWorkspaceHost(host, () => editFileHandlerForced(args));
+        assert.match(ambiguous, /matched 2 times/);
+        assert.deepStrictEqual(Buffer.from(await vscode.workspace.fs.readFile(uri)), before);
+
+        const result = JSON.parse(
+          await runWithToolWorkspaceHost(host, () =>
+            editFileHandlerForced({ ...args, replaceAll: true }),
+          ),
+        );
+        assert.strictEqual(result.replacementCount, 2);
+        assert.strictEqual(result.beforeSize, before.length);
+        assert.deepStrictEqual(Buffer.from(await vscode.workspace.fs.readFile(uri)), expected);
+      } finally {
+        if (open) {
+          await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
+        }
+        await vscode.workspace.fs.delete(uri, { useTrash: false });
+      }
+    }
+  });
+
+  test("does not discard unsaved changes in a dirty mixed-EOL document", async () => {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(folder);
+    const name = "dirty-mixed-" + randomUUID() + ".txt";
+    const uri = vscode.Uri.joinPath(folder.uri, name);
+    const before = Buffer.from("A\nB\r\n");
+    await vscode.workspace.fs.writeFile(uri, before);
+    try {
+      const document = await vscode.workspace.openTextDocument(uri);
+      const editor = await vscode.window.showTextDocument(document);
+      assert.strictEqual(
+        await editor.edit((edit) => edit.insert(document.positionAt(0), "user ")),
+        true,
+      );
+      assert.strictEqual(document.isDirty, true);
+      const unsaved = document.getText();
+      const host = createVsCodeToolWorkspace();
+      const result = await runWithToolWorkspaceHost(host, () =>
+        editFileHandlerForced({ path: name, search: "B", replace: "X" }),
+      );
+      assert.match(result, /Cannot preserve mixed line endings in dirty document/);
+      assert.strictEqual(document.getText(), unsaved);
+      assert.deepStrictEqual(Buffer.from(await vscode.workspace.fs.readFile(uri)), before);
+    } finally {
+      await vscode.commands.executeCommand("workbench.action.revertAndCloseActiveEditor");
       await vscode.workspace.fs.delete(uri, { useTrash: false });
     }
   });

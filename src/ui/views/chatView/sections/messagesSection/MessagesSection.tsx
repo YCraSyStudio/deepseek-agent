@@ -244,7 +244,14 @@ function MessagesSection({
           }}
           aria-busy={isProcessing}
         >
-          <div className="messageListContent" ref={contentRef}>
+          <div
+            className={
+              emptyStateVisible
+                ? "messageListContent messageListContentEmpty"
+                : "messageListContent"
+            }
+            ref={contentRef}
+          >
             {emptyStateVisible ? (
               <ChatEmptyState />
             ) : (

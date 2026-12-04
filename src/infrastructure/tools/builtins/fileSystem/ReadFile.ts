@@ -1,5 +1,6 @@
 import type { ToolDefinition } from "@/contracts";
 import type { RegisteredTool, ToolMetadata } from "@/application/tools/Types";
+import type { ToolWorkspaceFilePreview } from "@/application/ports";
 import { getToolWorkspaceHost, type ToolWorkspaceHost } from "@/infrastructure/tools/ToolWorkspace";
 import { getErrorMessage } from "@/shared/utils/Errors";
 import { bufferLooksBinary, createStructuredResult, toTextPreview } from "./StructuredResult";
@@ -31,42 +32,60 @@ async function handleReadFile(args: Record<string, unknown>): Promise<string> {
     if (range) {
       return await readLineRange(workspace, filePath, range);
     }
-    const preview = workspace.readFilePreview
-      ? await workspace.readFilePreview(filePath, MAX_READ_PREVIEW_BYTES)
-      : undefined;
-    const content = preview
-      ? joinPreviewChunks(preview.head, preview.tail)
-      : await workspace.readFile(filePath);
-    if (bufferLooksBinary(content)) {
-      return createStructuredResult("file", {
-        path: filePath,
-        binary: true,
-        size: preview?.size ?? content.byteLength,
-        content: "",
-      });
-    }
-
-    const textPreview = toTextPreview(content);
-    const complete = !preview || preview.size <= MAX_READ_PREVIEW_BYTES;
-    return createStructuredResult("file", {
-      path: filePath,
-      binary: false,
-      size: preview?.size ?? content.byteLength,
-      previewSize: Buffer.byteLength(textPreview.content, "utf-8"),
-      truncated: textPreview.truncated || !complete,
-      ...(complete ? { sha256: createHash("sha256").update(content).digest("hex") } : {}),
-      content: textPreview.content,
-    });
+    const preview = await workspace.readFilePreview?.(filePath, MAX_READ_PREVIEW_BYTES);
+    const head = preview?.head ?? (await workspace.readFile(filePath));
+    return formatFilePreview(filePath, head, preview);
   } catch (err: unknown) {
     return `Error reading file '${filePath}': ${getErrorMessage(err)}`;
   }
 }
 
-function joinPreviewChunks(head: Uint8Array, tail?: Uint8Array): Buffer {
-  return Buffer.concat([
-    Buffer.from(head),
-    ...(tail ? [Buffer.from("\n...[middle omitted]...\n"), Buffer.from(tail)] : []),
-  ]);
+function formatFilePreview(
+  filePath: string,
+  head: Uint8Array,
+  preview?: ToolWorkspaceFilePreview,
+): string {
+  const size = preview?.size ?? head.byteLength;
+  if (bufferLooksBinary(head)) {
+    return createStructuredResult("file", { path: filePath, binary: true, size, content: "" });
+  }
+
+  const complete = size <= head.byteLength;
+  const headText = decodeUtf8(head, { endsAtBoundary: !complete });
+  const tail = preview?.tail;
+  const text = tail?.byteLength
+    ? headText + "\n...[middle omitted]...\n" + decodeUtf8(tail, { startsAtBoundary: true })
+    : headText;
+  const textPreview = toTextPreview(text);
+  return createStructuredResult("file", {
+    path: filePath,
+    binary: false,
+    size,
+    previewSize: Buffer.byteLength(textPreview.content, "utf-8"),
+    truncated: textPreview.truncated || !complete,
+    ...(complete ? { sha256: createHash("sha256").update(head).digest("hex") } : {}),
+    content: textPreview.content,
+  });
+}
+
+function decodeUtf8(
+  bytes: Uint8Array,
+  options: { startsAtBoundary?: boolean; endsAtBoundary?: boolean } = {},
+): string {
+  let start = 0;
+  // A tail excerpt can begin in the middle of a four-byte character.
+  while (options.startsAtBoundary && start < 3 && (bytes[start] & 0xc0) === 0x80) {
+    start += 1;
+  }
+  try {
+    // When the head ends mid-character, stream mode holds back only that incomplete suffix.
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes.subarray(start),
+      { stream: options.endsAtBoundary },
+    );
+  } catch {
+    throw new Error("text is not valid UTF-8; decoding would lose information");
+  }
 }
 
 async function readLineRange(
@@ -74,7 +93,7 @@ async function readLineRange(
   filePath: string,
   range: LineRange,
 ): Promise<string> {
-  const content = await workspace.readFile(filePath);
+  const content = await workspace.readFile(filePath, { requireUtf8: true });
   if (bufferLooksBinary(content)) {
     return createStructuredResult("file", {
       path: filePath,
@@ -87,7 +106,7 @@ async function readLineRange(
     return `Error: '${filePath}' is ${content.byteLength} bytes, which is too large to read as a line range. Use search_content to locate the lines instead.`;
   }
 
-  const lines = splitSourceLines(Buffer.from(content).toString("utf8"));
+  const lines = splitSourceLines(decodeUtf8(content));
   const startIndex = range.offset - 1;
   if (startIndex >= lines.length) {
     return `Error: offset ${range.offset} is past the end of '${filePath}', which has ${lines.length} lines.`;

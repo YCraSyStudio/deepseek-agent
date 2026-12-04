@@ -37,6 +37,51 @@ suite("read file", () => {
     assert.strictEqual(result.size, 1048576);
   });
 
+  test("rejects lossy Latin-1 text in complete previews and line ranges", async () => {
+    const latin1 = Buffer.from("café\nA\n", "latin1");
+    const host: ToolWorkspaceHost = {
+      ...createBaseHost(path.resolve("workspace")),
+      readFile: async () => latin1,
+      readFilePreview: async () => ({ head: latin1, size: latin1.length }),
+    };
+    setToolWorkspaceHost(host);
+    for (const args of [{ path: "note" }, { path: "note", offset: 1 }]) {
+      assert.match(await readFileHandler(args), /not valid UTF-8/);
+    }
+
+    const utf8 = Buffer.from("café\nA\n");
+    host.readFile = async () => utf8;
+    host.readFilePreview = async () => ({ head: utf8, size: utf8.length });
+    assert.strictEqual(parsePayload(await readFileHandler({ path: "note" })).content, "café\nA\n");
+    assert.strictEqual(
+      parsePayload(await readFileHandler({ path: "note", offset: 1, limit: 1 })).content,
+      "café",
+    );
+  });
+
+  test("does not mistake a split multibyte character for invalid UTF-8", async () => {
+    const left = Buffer.from("head😀");
+    const right = Buffer.from("😀tail");
+    const host: ToolWorkspaceHost = {
+      ...createBaseHost(path.resolve("workspace")),
+      readFilePreview: async () => ({
+        head: left.subarray(0, -1),
+        tail: right.subarray(1),
+        size: 900 * 1024,
+      }),
+    };
+    setToolWorkspaceHost(host);
+    const result = parsePayload(await readFileHandler({ path: "note" }));
+    assert.strictEqual(result.content, "head\n...[middle omitted]...\ntail");
+    assert.strictEqual(result.truncated, true);
+
+    host.readFilePreview = async () => ({
+      head: Buffer.from([0x61, 0xff, 0x62]),
+      size: 900 * 1024,
+    });
+    assert.match(await readFileHandler({ path: "note" }), /not valid UTF-8/);
+  });
+
   test("reads the whole file when no range is requested", async () => {
     createMemoryWorkspace({ "src/app.ts": SOURCE });
 

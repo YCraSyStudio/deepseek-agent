@@ -38,7 +38,7 @@ Example lifecycle:
 - `0.2.x` is the first stable release; it is cut only when daily-use testing no longer surfaces errors, deferred across `0.1.15`, `0.1.16`, ... until then.
 - `preview` stays `true` for every odd-minor (`0.1.x`, `0.3.x`, ...) build and is set to `false` at each even-minor stable line (`0.2.x`, `0.4.x`, ...).
 
-Do not use SemVer suffixes such as `-beta.1` or `-preview.1` for Marketplace package versions. The version number and the `preview` gallery flag together identify release stability.
+Do not use SemVer suffixes such as `-beta.1` or `-preview.1` for Marketplace package versions. The version number determines the channel. The `preview` gallery flag must agree with the channel, and the VSIX carries the Marketplace pre-release marker for odd-minor versions.
 
 ## Saved-state compatibility
 
@@ -94,62 +94,27 @@ npm run verify:vsix
 
 Do not use the deprecated `vsce` package. Older versions still require explicit `activationEvents`; modern VS Code generates activation events from contribution declarations.
 
-## Marketplace publishing
+## Marketplace and GitHub publishing
 
-### Pre-release releases: odd-minor lines (0.1.x, 0.3.x, ...)
+Use **Actions → Production gates → Run workflow** and select both the source branch and the channel:
 
-Every odd-minor release is published through the normal release channel while retaining `preview: true` in `package.json`.
+| Branch | Workflow input | Version | VSIX |
+| ------ | -------------- | ------- | ---- |
+| `develop` | `pre-release` | Odd minor (for example `0.1.17`) | Real Marketplace pre-release and gallery preview |
+| `main` | `stable` | Even minor (for example `0.2.0`) | Normal Marketplace release, not gallery preview |
 
-```bash
-# Example: 0.1.14, 0.1.15, 0.1.16, 0.3.0
-npx @vscode/vsce publish
-```
+The default input `ci` never publishes. Ordinary pushes, pull requests, pushed tags and commit subjects starting with `release:` never publish either. An explicit release request checks that branch, version, manifest flag, changelog and any existing Git tag agree.
 
-Do not publish odd-minor builds with `--pre-release`; the `preview: true` gallery flag is what identifies them as preview builds.
+The packaging script passes `--pre-release` for odd-minor versions. The `preview` flag is gallery metadata, not a substitute for the Marketplace pre-release option. Do not reuse a version previously published to either channel.
 
-### Stable releases: even-minor lines (0.2.x, 0.4.x, ...)
+Before using either publish option:
 
-Even-minor releases are published normally with `preview: false`:
+1. Put this workflow on the GitHub default branch so the manual dispatch is available.
+2. Configure VS Code Marketplace Trusted Publishing (OIDC) for `YCraSyStudio/deepseek-agent` and the workflow file `.github/workflows/production-gates.yml`. Configure the matching GitHub environments `marketplace-pre-release` (only `develop`) and `marketplace-stable` (only `main`); use the branch/environment restrictions and required reviewers available to the repository.
+3. Set a new version and matching `preview` in `package.json`, update the lockfile metadata, and add its section to `CHANGELOG.md` before dispatch.
+4. Install the candidate VSIX in a clean profile and test an upgrade from the previous Marketplace release.
 
-```bash
-# Example: 0.2.0, 0.4.0
-npx @vscode/vsce publish
-```
-
-A pre-release build (odd minor) must never be republished as stable with the same version number. The stable step is the next even-minor line only, cut once daily-use testing reports no remaining errors.
-
-## GitHub release
-
-Push a `vX.Y.Z` tag after `main` points at the release commit:
-
-```bash
-# Example: 0.1.13, 0.1.14, ..., 0.2.0, 0.3.0, ...
-git tag v0.1.14
-git push origin v0.1.14
-```
-
-A push to `main` whose commit subject starts with `release: ` publishes the same way, so a release no longer needs a hand-created tag before the gates run:
-
-```bash
-git commit -m "release: fix v0.1.14 preview"
-git push origin main
-```
-
-The production workflow resolves the release mode in its first step and publishes the VSIX and checksum only after quality, extension-host, and packaged-VSIX smoke gates pass. The rules are:
-
-- a pushed `vX.Y.Z` tag always publishes;
-- a push to `main` publishes when the commit **subject** starts with `release: ` (case-insensitive, first line only); the tag is derived from the `package.json` version (`0.1.14` → `v0.1.14`) and the commit is validated against `CHANGELOG.md`;
-- `release: ` commits on any other branch, in a pull request, or in a manual dispatch never publish;
-- the tag is created at the tested commit when it does not exist yet, and a release that already exists is skipped, so a re-run never publishes twice.
-
-The workflow must validate the release against `package.json`, extract the matching section from `CHANGELOG.md`, wait for quality, extension-host, and packaged-VSIX smoke gates, verify `sha256.txt`, and publish the verified VSIX and checksum.
-
-GitHub release status mirrors the Marketplace `preview` flag:
-
-- every odd-minor (pre-release) build remains a GitHub prerelease;
-- every even-minor (stable) release is a normal GitHub release.
-
-Publish only after installing the packaged VSIX in a clean profile and testing an upgrade from the previous Marketplace release.
+Publication waits for quality checks, extension-host tests on Linux/macOS/Windows, and the installed-VSIX smoke test. The Marketplace job verifies the checksum and publishes the exact tested VSIX using OIDC. After that succeeds, the GitHub release job publishes the same VSIX and checksum under the tested commit's `vX.Y.Z` tag; only the pre-release channel gets the GitHub prerelease flag. If the GitHub step fails after Marketplace succeeds, rerun only the failed job rather than dispatching a new publication of that version.
 
 ## Manual release validation
 

@@ -32,6 +32,19 @@ suite("unified diff documents", () => {
     });
   });
 
+  test("reconstructs the final newline on the correct side of the diff", () => {
+    const header = "--- a/note\n+++ b/note\n@@ -1 +1 @@\n";
+    const marker = "\\ No newline at end of file";
+    assert.deepStrictEqual(reconstructDiffDocuments(header + "-B\n+X\n" + marker), {
+      before: "B\n",
+      after: "X",
+    });
+    assert.deepStrictEqual(reconstructDiffDocuments(header + "-X\n" + marker + "\n+X"), {
+      before: "X",
+      after: "X\n",
+    });
+  });
+
   test("keeps separate hunks aligned", () => {
     const documents = reconstructDiffDocuments(
       [

@@ -38,6 +38,47 @@ suite("apply_patch tool", () => {
     }
   });
 
+  test("terminates insertions into an empty file unless the destination opts out", async () => {
+    const marker = "\\ No newline at end of file";
+    for (const [count, body] of [
+      [1, "+Y"],
+      [2, "+Y\n+Z"],
+    ] as const) {
+      for (const explicitEof of [false, true]) {
+        const files = new Map([["note", ""]]);
+        setToolWorkspaceHost(createMemoryWorkspaceHost(workspaceRoot, files));
+        const diff = "@@ -0,0 +1," + count + " @@\n" + body + "\n" + (explicitEof ? marker : "");
+        const result = JSON.parse(await applyPatchHandlerForced({ path: "note", diff }));
+        const expected = (count === 1 ? "Y" : "Y\nZ") + (explicitEof ? "" : "\n");
+        assert.strictEqual(files.get("note"), expected);
+        assert.match(result.diff, /@@ -0,0 /);
+        files.set("note", "");
+        await applyPatchHandlerForced({ path: "note", diff: result.diff });
+        assert.strictEqual(files.get("note"), expected);
+      }
+    }
+  });
+
+  test("emits accurate diff counts and EOF markers when removing or restoring the final LF", async () => {
+    const marker = "\\ No newline at end of file";
+    for (const [before, body, after] of [
+      ["A\nB\n", "-B\n+X\n" + marker, "A\nX"],
+      ["A\nX", "-X\n" + marker + "\n+X", "A\nX\n"],
+    ]) {
+      const files = new Map([["note", before]]);
+      setToolWorkspaceHost(createMemoryWorkspaceHost(workspaceRoot, files));
+      const result = JSON.parse(
+        await applyPatchHandlerForced({ path: "note", diff: "@@ -2 +2 @@\n" + body }),
+      );
+      assert.strictEqual(files.get("note"), after);
+      assert.deepStrictEqual(result.diffStats, { additions: 1, deletions: 1 });
+      assert.ok(result.diff.endsWith(body));
+      files.set("note", before);
+      await applyPatchHandlerForced({ path: "note", diff: result.diff });
+      assert.strictEqual(files.get("note"), after);
+    }
+  });
+
   for (const [position, expected] of [
     [0, "X\nA\nB\n"],
     [1, "A\nX\nB\n"],

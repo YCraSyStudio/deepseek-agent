@@ -228,17 +228,14 @@ export function createVsCodeToolWorkspace(
             ),
           );
       const openDocument = findOpenTextDocument(uri);
-      // The editor buffer has already been decoded, potentially with replacement characters.
-      if (
-        openDocument &&
-        readOptions?.requireUtf8 &&
-        !isUtf8(await vscode.workspace.fs.readFile(uri))
-      ) {
-        throw new Error("only UTF-8 text is supported");
+      if (openDocument?.isDirty) {
+        if (readOptions?.requireUtf8 && !isUtf8(await vscode.workspace.fs.readFile(uri))) {
+          throw new Error("only UTF-8 text is supported");
+        }
+        return Buffer.from(openDocument.getText(), "utf8");
       }
-      return openDocument
-        ? Buffer.from(openDocument.getText(), "utf8")
-        : vscode.workspace.fs.readFile(uri);
+      // A clean editor can still have normalized line endings in its text model.
+      return vscode.workspace.fs.readFile(uri);
     },
 
     async readFilePreview(
@@ -303,12 +300,17 @@ export function createVsCodeToolWorkspace(
       const uri = externalPath
         ? vscode.Uri.file(externalPath)
         : toLogicalUri(await resolveAndValidateLogicalPath(snapshot, relativePath, true));
+      const disk = await readExistingBytes(uri);
       const openDocument = findOpenTextDocument(uri);
-      const previous = openDocument
-        ? Buffer.from(openDocument.getText(), "utf8")
-        : await readExistingBytes(uri);
-      if (openDocument) {
-        const replacement = decodeTextEdit(content, relativePath);
+      const previous = openDocument?.isDirty ? Buffer.from(openDocument.getText(), "utf8") : disk;
+      const replacement = openDocument ? decodeTextEdit(content, relativePath) : undefined;
+      const requiresByteWrite = needsByteWrite(replacement, disk);
+      if (requiresByteWrite && openDocument?.isDirty) {
+        throw new Error(
+          `Cannot preserve mixed line endings in dirty document "${relativePath}". Resolve the unsaved edits before retrying.`,
+        );
+      }
+      if (openDocument && replacement !== undefined && !requiresByteWrite) {
         const range = new vscode.Range(
           openDocument.positionAt(0),
           openDocument.positionAt(openDocument.getText().length),
@@ -512,6 +514,27 @@ async function readExistingBytes(uri: vscode.Uri): Promise<Uint8Array | undefine
   } catch {
     return undefined;
   }
+}
+
+function needsByteWrite(replacement: string | undefined, disk: Uint8Array | undefined): boolean {
+  // VS Code edits normalize all inserted lines to the document EOL.
+  return (
+    replacement !== undefined &&
+    (hasMixedLineEndings(replacement) ||
+      (disk !== undefined && hasMixedLineEndings(Buffer.from(disk).toString("utf8"))))
+  );
+}
+
+function hasMixedLineEndings(text: string): boolean {
+  const pattern = /\r\n|\n|\r/g;
+  const first = pattern.exec(text)?.[0];
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text))) {
+    if (match[0] !== first) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function decodeTextEdit(content: Uint8Array, relativePath: string): string {

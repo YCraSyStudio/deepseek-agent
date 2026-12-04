@@ -31,6 +31,19 @@ suite("mounted message list navigation", () => {
       h.query(".msgList").dispatchEvent(new h.dom.window.Event("scroll", { bubbles: true }));
     });
   }
+  test("fills available space only for the welcome state", async () => {
+    await render();
+    assert.ok(h.container.querySelector(".messageListContentEmpty > .emptyState"));
+
+    await render({ isProcessing: true });
+    assert.equal(h.container.querySelector(".messageListContentEmpty"), null);
+    assert.ok(h.container.querySelector(".typingIndicator"));
+
+    await render({ messages: messages(1) });
+    assert.equal(h.container.querySelector(".messageListContentEmpty"), null);
+    assert.ok(h.container.querySelector(".messageListContent .message"));
+  });
+
   test("follows a layout resize while the scroll position is stationary", async () => {
     let resize = () => {};
     const original = globalThis.ResizeObserver;

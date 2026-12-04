@@ -396,6 +396,10 @@ function parseDiff(content: string): {
       return { text, kind: "note" as const };
     }
 
+    if (text === "\\ No newline at end of file") {
+      return { text, kind: "note" as const };
+    }
+
     if (text.startsWith("+")) {
       const line = { text, kind: "add" as const, newLine };
       newLine += 1;

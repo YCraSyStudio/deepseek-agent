@@ -145,7 +145,9 @@ function applyUnifiedDiff(before: string, diff: string, filePath: string): strin
   let oldEofMarked = false;
   let newEofLine: number | undefined;
   const output: TextLine[] = [];
-  const fallbackEnding = getPredominantLineEnding(before);
+  const fallbackEnding = beforeLines.some((line) => line.ending)
+    ? getPredominantLineEnding(before)
+    : "\n";
   let beforeIndex = 0;
   let lineIndex = 0;
   let sawHunk = false;
@@ -231,7 +233,8 @@ function applyUnifiedDiff(before: string, diff: string, filePath: string): strin
     throw new Error(`target newline marker does not match EOF in ${filePath}`);
   }
   const trailingLineEnding =
-    newEofLine === undefined && (oldEofMarked || hasTrailingLineEnding(before));
+    newEofLine === undefined &&
+    (beforeLines.length === 0 || oldEofMarked || hasTrailingLineEnding(before));
   return joinTextLines(output, { trailingLineEnding, fallback: fallbackEnding });
 }
 

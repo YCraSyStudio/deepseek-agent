@@ -7,6 +7,13 @@ on:
     branches: [develop, main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      release_channel:
+        description: "ci = no publication; pre-release = develop; stable = main"
+        type: choice
+        required: true
+        default: ci
+        options: [ci, pre-release, stable]
 
 permissions:
   contents: read
@@ -18,12 +25,13 @@ jobs:
     outputs:
       release: ${{ steps.release-mode.outputs.release }}
       tag: ${{ steps.release-mode.outputs.tag }}
+      channel: ${{ steps.release-mode.outputs.channel }}
     steps:
       - uses: actions/checkout@v7
       - name: Detect a release request
         id: release-mode
         env:
-          HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          RELEASE_CHANNEL: ${{ inputs.release_channel }}
         run: node scripts/detect-release-mode.mjs
       - uses: actions/setup-node@v7
         with:
@@ -41,7 +49,20 @@ jobs:
         if: steps.release-mode.outputs.release == 'true'
         env:
           TAG: ${{ steps.release-mode.outputs.tag }}
-        run: node scripts/extract-release-notes.mjs CHANGELOG.md package.json "$TAG" release-notes.md
+        run: |
+          node scripts/extract-release-notes.mjs CHANGELOG.md package.json "$TAG" release-notes.md
+          tags=$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}")
+          if [ -n "$tags" ]; then
+            target=$(printf '%s\n' "$tags" | awk -v ref="refs/tags/$TAG" '
+              $2 == ref { direct = $1 }
+              $2 == ref "^{}" { peeled = $1 }
+              END { print (peeled ? peeled : direct) }
+            ')
+            test "$target" = "$GITHUB_SHA" || {
+              echo "::error::Existing tag $TAG does not point to the tested commit."
+              exit 1
+            }
+          fi
       - name: Audit runtime dependencies
         run: npm audit --omit=dev --audit-level high
       - name: Audit build chain
@@ -128,16 +149,58 @@ jobs:
       - run: npm run prepare:integration
       - run: xvfb-run -a node scripts/test-packaged-vsix.mjs artifacts/*.vsix stable
 
+  marketplace-publish:
+    name: Publish verified VSIX to VS Code Marketplace
+    needs: [quality-and-package, extension-host, packaged-smoke]
+    if: github.event_name == 'workflow_dispatch' && needs.quality-and-package.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    environment: marketplace-${{ needs.quality-and-package.outputs.channel }}
+    concurrency:
+      group: marketplace-${{ needs.quality-and-package.outputs.tag }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CHANNEL: ${{ needs.quality-and-package.outputs.channel }}
+      TAG: ${{ needs.quality-and-package.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm install --global npm@12.2.1
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: production-vsix
+          path: artifacts
+      - name: Verify the exact VSIX
+        run: |
+          cd artifacts
+          sha256sum --check --strict sha256.txt
+          test -f "deepseek-agent-${TAG#v}.vsix"
+      - name: Publish with Marketplace Trusted Publishing
+        run: |
+          vsix="artifacts/deepseek-agent-${TAG#v}.vsix"
+          flags=()
+          if [ "$CHANNEL" = pre-release ]; then flags+=(--pre-release); fi
+          ./node_modules/.bin/vsce publish --oidc --packagePath "$vsix" "${flags[@]}"
+
   github-release:
     name: GitHub release
-    needs: [quality-and-package, extension-host, packaged-smoke]
-    if: needs.quality-and-package.outputs.release == 'true'
+    needs: [quality-and-package, marketplace-publish]
+    if: github.event_name == 'workflow_dispatch' && needs.quality-and-package.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       actions: read
       contents: write
     env:
       TAG: ${{ needs.quality-and-package.outputs.tag }}
+      CHANNEL: ${{ needs.quality-and-package.outputs.channel }}
     steps:
       - uses: actions/checkout@v7
       - name: Look for an existing release
@@ -151,15 +214,22 @@ jobs:
           else
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
-      - name: Ensure the release tag exists
+      - name: Ensure the release tag points to the tested commit
         if: steps.published.outputs.published == 'false'
         run: |
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null 2>&1; then
-            echo "$TAG already exists on origin."
+          tags=$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/$TAG^{}")
+          if [ -z "$tags" ]; then
+            git push origin "$GITHUB_SHA:refs/tags/$TAG"
           else
-            git tag "$TAG" "$GITHUB_SHA"
-            git push origin "refs/tags/$TAG"
-            echo "Created $TAG at $GITHUB_SHA."
+            target=$(printf '%s\n' "$tags" | awk -v ref="refs/tags/$TAG" '
+              $2 == ref { direct = $1 }
+              $2 == ref "^{}" { peeled = $1 }
+              END { print (peeled ? peeled : direct) }
+            ')
+            test "$target" = "$GITHUB_SHA" || {
+              echo "::error::Existing tag $TAG does not point to the tested commit."
+              exit 1
+            }
           fi
       - uses: actions/download-artifact@v8
         if: steps.published.outputs.published == 'false'
@@ -176,5 +246,8 @@ jobs:
         if: steps.published.outputs.published == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$TAG" artifacts/*.vsix artifacts/sha256.txt --title "YCraSy DeepSeek Agent $TAG" --notes-file release-notes.md --prerelease --verify-tag
+        run: |
+          flags=()
+          if [ "$CHANNEL" = pre-release ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "artifacts/deepseek-agent-${TAG#v}.vsix" artifacts/sha256.txt \
+            --title "YCraSy DeepSeek Agent $TAG" --notes-file release-notes.md --verify-tag "${flags[@]}"

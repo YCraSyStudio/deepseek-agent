@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import yauzl from "yauzl";
+import { packageReleaseChannel } from "./release-mode.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const packageJson = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8"));
@@ -47,15 +48,16 @@ const unexpected = [...entries].filter(
 if (unexpected.length > 0) {
   throw new Error(`Unexpected files outside the VSIX allowlist:\n${unexpected.join("\n")}`);
 }
-if (/Microsoft\.VisualStudio\.Code\.PreRelease/i.test(manifest)) {
-  throw new Error("The VSIX must use the normal Marketplace release channel, not pre-release.");
-}
-if (!/<GalleryFlags>\s*Public Preview\s*<\/GalleryFlags>/i.test(manifest)) {
-  throw new Error("The VSIX must retain the Public Preview gallery flag from package.json.");
+const channel = packageReleaseChannel(packageJson);
+const prerelease = channel === "pre-release";
+const hasPrereleaseProperty = /Microsoft\.VisualStudio\.Code\.PreRelease/i.test(manifest);
+const galleryFlags = /<GalleryFlags>([^<]*)<\/GalleryFlags>/i.exec(manifest)?.[1] ?? "";
+if (hasPrereleaseProperty !== prerelease || /\bPreview\b/i.test(galleryFlags) !== prerelease) {
+  throw new Error(`VSIX metadata does not match the ${channel} package channel.`);
 }
 
 console.log(
-  `Verified ${entries.size} intentional VSIX entries and the normal-release/Public-Preview channel.`,
+  `Verified ${entries.size} intentional VSIX entries and the ${channel} Marketplace channel.`,
 );
 
 function listEntries(file) {

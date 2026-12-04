@@ -199,7 +199,7 @@
     "test:unit": "node scripts/test-memory-safety.test.mjs && node --test scripts/unit-test-selection.test.mjs && node scripts/run-unit-tests.mjs",
     "prepare:integration": "npm run build && node scripts/build-integration-tests.mjs",
     "test:integration": "npm run prepare:integration && vscode-test",
-    "package:vsix": "node scripts/prepare-artifacts.mjs && vsce package --no-dependencies --out artifacts",
+    "package:vsix": "node scripts/prepare-artifacts.mjs && node scripts/package-vsix.mjs",
     "verify:vsix": "node scripts/assert-vsix-contents.mjs",
     "test:coverage": "node scripts/run-coverage.mjs",
     "test:coverage:check": "node scripts/run-coverage.mjs --integration --check",

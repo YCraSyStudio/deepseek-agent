@@ -1,123 +1,118 @@
 import * as assert from "node:assert";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-const projectRoot = process.cwd();
-const scriptPath = resolve(projectRoot, "scripts/detect-release-mode.mjs");
-const manifest = JSON.parse(readFileSync(resolve(projectRoot, "package.json"), "utf8")) as {
-  version: string;
-};
+const scriptPath = resolve("scripts/detect-release-mode.mjs");
+const pre = { version: "0.1.17", preview: true };
+const stable = { version: "0.2.0", preview: false };
 
 suite("release mode detection", () => {
-  test("publishes a pushed version tag", () => {
-    assert.deepStrictEqual(run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/tags/v0.1.14" }), {
-      release: "true",
-      tag: "v0.1.14",
-      reason: "v-tag",
+  test("normal pushes, release subjects, tags and PRs never publish", () => {
+    for (const [event, ref] of [
+      ["push", "refs/heads/develop"],
+      ["push", "refs/heads/main"],
+      ["push", "refs/tags/v0.1.17"],
+      ["pull_request", "refs/pull/42/merge"],
+    ] as const) {
+      assert.deepStrictEqual(run(event, ref, "pre-release", pre).outputs, {
+        release: "false",
+        tag: "",
+        channel: "pre-release",
+      });
+    }
+  });
+
+  test("publishes an explicitly requested pre-release only from develop", () => {
+    assert.deepStrictEqual(
+      run("workflow_dispatch", "refs/heads/develop", "pre-release", pre).outputs,
+      {
+        release: "true",
+        tag: "v0.1.17",
+        channel: "pre-release",
+      },
+    );
+    assert.match(
+      run("workflow_dispatch", "refs/heads/main", "pre-release", pre).stderr,
+      /refs\/heads\/develop/,
+    );
+  });
+
+  test("publishes an explicitly requested stable release only from main", () => {
+    assert.deepStrictEqual(
+      run("workflow_dispatch", "refs/heads/main", "stable", stable, false).outputs,
+      {
+        release: "true",
+        tag: "v0.2.0",
+        channel: "stable",
+      },
+    );
+    assert.match(
+      run("workflow_dispatch", "refs/heads/develop", "stable", stable).stderr,
+      /refs\/heads\/main/,
+    );
+    assert.match(
+      run("workflow_dispatch", "refs/tags/v0.2.0", "stable", stable).stderr,
+      /refs\/heads\/main/,
+    );
+  });
+
+  test("a manual CI-only run never publishes", () => {
+    assert.deepStrictEqual(run("workflow_dispatch", "refs/heads/main", "ci", stable).outputs, {
+      release: "false",
+      tag: "",
+      channel: "stable",
     });
   });
 
-  test("publishes a main push whose commit subject requests a release", () => {
-    assert.deepStrictEqual(
-      run({
-        GITHUB_EVENT_NAME: "push",
-        GITHUB_REF: "refs/heads/main",
-        HEAD_COMMIT_MESSAGE: "release: fix v0.1.14 preview\n\nLonger explanation.",
-      }),
-      { release: "true", tag: `v${manifest.version}`, reason: "release-commit" },
-    );
-  });
-
-  test("reads the release request from the subject only", () => {
-    assert.deepStrictEqual(
-      run({
-        GITHUB_EVENT_NAME: "push",
-        GITHUB_REF: "refs/heads/main",
-        HEAD_COMMIT_MESSAGE: "fix: preview focus\n\nrelease: v0.1.15",
-      }),
-      { release: "false", tag: "", reason: "none" },
-    );
-  });
-
-  test("accepts a release request that is not lower case", () => {
-    assert.deepStrictEqual(
-      run({
-        GITHUB_EVENT_NAME: "push",
-        GITHUB_REF: "refs/heads/main",
-        HEAD_COMMIT_MESSAGE: "Release: cut v0.1.14",
-      }),
-      { release: "true", tag: `v${manifest.version}`, reason: "release-commit" },
-    );
-  });
-
-  test("ignores a release request outside main", () => {
-    for (const ref of ["refs/heads/develop", "refs/heads/release-0.1"]) {
-      assert.deepStrictEqual(
-        run({
-          GITHUB_EVENT_NAME: "push",
-          GITHUB_REF: ref,
-          HEAD_COMMIT_MESSAGE: "release: cut v0.1.14",
-        }),
-        { release: "false", tag: "", reason: "none" },
-        `Unexpected release for ${ref}.`,
-      );
+  test("rejects a version, manifest flag, or requested channel that does not match", () => {
+    for (const [channel, manifest, expected] of [
+      ["pre-release", stable, /belongs to the stable channel/],
+      ["pre-release", { ...pre, preview: false }, /preview must be true/],
+      ["pre-release", { ...pre, version: "0.1.17-beta" }, /numeric major.minor.patch/],
+      ["wrong", pre, /Unknown release channel/],
+    ] as const) {
+      const result = run("workflow_dispatch", "refs/heads/develop", channel, manifest);
+      assert.notStrictEqual(result.status, 0);
+      assert.match(result.stderr, expected);
+      assert.deepStrictEqual(result.outputs, {});
     }
-  });
-
-  test("ignores events that cannot carry a release request", () => {
-    const events: NodeJS.ProcessEnv[] = [
-      {
-        GITHUB_EVENT_NAME: "pull_request",
-        GITHUB_REF: "refs/pull/98/merge",
-        HEAD_COMMIT_MESSAGE: "release: cut v0.1.14",
-      },
-      {
-        GITHUB_EVENT_NAME: "workflow_dispatch",
-        GITHUB_REF: "refs/heads/main",
-        HEAD_COMMIT_MESSAGE: "",
-      },
-      {
-        GITHUB_EVENT_NAME: "push",
-        GITHUB_REF: "refs/heads/main",
-        HEAD_COMMIT_MESSAGE: "Merge pull request #98 from YCraSyStudio/develop",
-      },
-    ];
-    for (const event of events) {
-      assert.deepStrictEqual(
-        run(event),
-        { release: "false", tag: "", reason: "none" },
-        JSON.stringify(event),
-      );
-    }
-  });
-
-  test("writes the outputs to stdout when GitHub provides no output file", () => {
-    assert.deepStrictEqual(
-      run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/tags/v0.1.14", GITHUB_OUTPUT: "" }),
-      { release: "true", tag: "v0.1.14", reason: "v-tag" },
-    );
   });
 });
 
-function run(env: NodeJS.ProcessEnv): Record<string, string> {
-  const outputPath = join(mkdtempSync(join(tmpdir(), "release-mode-")), "github-output.txt");
-  const stdout = execFileSync(process.execPath, [scriptPath], {
-    cwd: projectRoot,
-    encoding: "utf8",
-    env: { ...process.env, HEAD_COMMIT_MESSAGE: "", GITHUB_OUTPUT: outputPath, ...env },
-  });
-  return parseOutputs(existsSync(outputPath) ? readFileSync(outputPath, "utf8") : stdout);
-}
-
-function parseOutputs(text: string): Record<string, string> {
-  const outputs: Record<string, string> = {};
-  for (const line of text.split(/\r?\n/)) {
-    const separator = line.indexOf("=");
-    if (separator > 0) {
-      outputs[line.slice(0, separator)] = line.slice(separator + 1);
-    }
+function run(
+  event: string,
+  ref: string,
+  channel: string,
+  manifest: { version: string; preview: boolean },
+  withOutputFile = true,
+) {
+  const dir = mkdtempSync(join(tmpdir(), "release-mode-"));
+  const packagePath = join(dir, "package.json");
+  const outputPath = join(dir, "github-output.txt");
+  try {
+    writeFileSync(packagePath, JSON.stringify(manifest), "utf8");
+    const result = spawnSync(process.execPath, [scriptPath, packagePath], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HEAD_COMMIT_MESSAGE: "release: previous convention",
+        GITHUB_EVENT_NAME: event,
+        GITHUB_REF: ref,
+        RELEASE_CHANNEL: channel,
+        GITHUB_OUTPUT: withOutputFile ? outputPath : "",
+      },
+    });
+    const text = existsSync(outputPath) ? readFileSync(outputPath, "utf8") : result.stdout;
+    const outputs = Object.fromEntries(
+      text
+        .split(/\r?\n/)
+        .filter((line) => /^(release|tag|channel)=/.test(line))
+        .map((line) => line.split("=")),
+    );
+    return { status: result.status, stderr: result.stderr, outputs };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  return outputs;
 }
