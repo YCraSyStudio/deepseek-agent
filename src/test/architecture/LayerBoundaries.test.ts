@@ -15,7 +15,9 @@ const allowedDependencies: Record<string, ReadonlySet<string>> = {
   vscode: new Set(["application", "contracts", "domain", "infrastructure", "shared", "vscode"]),
 };
 
-suite("architecture boundaries", () => {
+suite("architecture boundaries", function () {
+  // Parsing the full source tree under coverage can exceed Mocha's 2s default on hosted runners.
+  this.timeout(10_000);
   test("does not introduce inverse dependencies between layers", () => {
     const violations: string[] = [];
     for (const file of collectSourceFiles(sourceRoot)) {
