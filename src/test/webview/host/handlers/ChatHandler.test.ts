@@ -22,8 +22,10 @@ suite("chat handler host surface", () => {
   let handler: ChatHandler;
   let disposed: number;
   let history: HistoryManager;
+  let shutdown: Promise<void> | undefined;
 
   setup(async () => {
+    shutdown = undefined;
     resetVsCodeMock();
     root = await mkdtemp(path.join(tmpdir(), "chat-handler-"));
     previousMode = process.env.NODE_ENV;
@@ -88,21 +90,30 @@ suite("chat handler host surface", () => {
   teardown(async () => {
     handler.detachWebview(view);
     try {
-      await rm(root, { recursive: true, force: true });
+      // Detaching the view does not stop generation or flush pending checkpoints.
+      await shutdownHandler();
     } finally {
-      if (previousMode === undefined) {
-        delete process.env.NODE_ENV;
-      } else {
-        process.env.NODE_ENV = previousMode;
+      try {
+        await rm(root, { recursive: true, force: true });
+      } finally {
+        if (previousMode === undefined) {
+          delete process.env.NODE_ENV;
+        } else {
+          process.env.NODE_ENV = previousMode;
+        }
+        if (previousData === undefined) {
+          delete process.env.DEEPSEEK_AGENT_USER_DATA_DIR;
+        } else {
+          process.env.DEEPSEEK_AGENT_USER_DATA_DIR = previousData;
+        }
+        resetVsCodeMock();
       }
-      if (previousData === undefined) {
-        delete process.env.DEEPSEEK_AGENT_USER_DATA_DIR;
-      } else {
-        process.env.DEEPSEEK_AGENT_USER_DATA_DIR = previousData;
-      }
-      resetVsCodeMock();
     }
   });
+
+  function shutdownHandler(): Promise<void> {
+    return (shutdown ??= handler.shutdown());
+  }
 
   function send(message: Record<string, unknown>) {
     handler.handle(message as unknown as WebviewToHandlerMessage, view);
@@ -357,7 +368,7 @@ suite("chat handler host surface", () => {
     handler.attachWebview(view);
     const other = { webview: { postMessage: async () => true } } as unknown as vscode.WebviewView;
     handler.detachWebview(other);
-    await handler.shutdown();
+    await shutdownHandler();
     assert.equal(disposed, 1);
   });
 });

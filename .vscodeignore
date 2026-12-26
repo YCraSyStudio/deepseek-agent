@@ -34,4 +34,5 @@ dist/extension.meta.json
 **/*.ts
 **/.vscode-test.*
 
+.agents/**
 AGENTS.md

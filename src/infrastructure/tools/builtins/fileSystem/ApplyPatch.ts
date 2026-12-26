@@ -155,7 +155,7 @@ function applyUnifiedDiff(before: string, diff: string, filePath: string): strin
     : "\n";
   let beforeIndex = 0;
   let lineIndex = 0;
-  let sawHunk = false;
+  let hunkNumber = 0;
 
   while (lineIndex < diffLines.length) {
     const line = diffLines[lineIndex];
@@ -169,7 +169,7 @@ function applyUnifiedDiff(before: string, diff: string, filePath: string): strin
       throw new Error(`invalid unified diff for ${filePath}`);
     }
 
-    sawHunk = true;
+    hunkNumber += 1;
     const oldStart = Number(hunkMatch[1]);
     const oldCount = Number(hunkMatch[2] ?? 1);
     const newCount = Number(hunkMatch[3] ?? 1);
@@ -224,12 +224,16 @@ function applyUnifiedDiff(before: string, diff: string, filePath: string): strin
       }
       lineIndex += 1;
     }
-    if (beforeIndex - hunkStartIndex !== oldCount || output.length - outputStart !== newCount) {
-      throw new Error(`hunk line count mismatch in patch for ${filePath}`);
+    const actualOldCount = beforeIndex - hunkStartIndex;
+    const actualNewCount = output.length - outputStart;
+    if (actualOldCount !== oldCount || actualNewCount !== newCount) {
+      throw new Error(
+        `hunk line count mismatch at hunk ${hunkNumber}: expected old=${oldCount}, new=${newCount}, got old=${actualOldCount}, new=${actualNewCount}`,
+      );
     }
   }
 
-  if (!sawHunk) {
+  if (hunkNumber === 0) {
     throw new Error(`patch for ${filePath} does not contain any hunks`);
   }
 

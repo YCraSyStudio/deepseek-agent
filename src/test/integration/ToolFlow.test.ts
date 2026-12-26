@@ -143,7 +143,7 @@ suite("Tool flow", () => {
         assert.equal(result.status, "completed");
         assert.equal(await fixture.read(), "A\nX\nB\n");
       } else {
-        assert.match(String(result.result), editing ? /UTF-8/ : /hunk line count/);
+        assert.match(String(result.result), editing ? /UTF-8/ : /hunk line count mismatch.*hunk 2/);
         assert.deepEqual(Buffer.from(await vscode.workspace.fs.readFile(uri)), before);
         assert.ok(
           !vscode.workspace.textDocuments.find((doc) => doc.uri.toString() === uri.toString())

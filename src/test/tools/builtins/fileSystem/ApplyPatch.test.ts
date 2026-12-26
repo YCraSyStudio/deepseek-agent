@@ -95,7 +95,11 @@ suite("apply_patch tool", () => {
     });
   }
 
-  for (const header of ["@@ -2,2 +2 @@", "@@ -2 +2,2 @@", "@@ -2,2 +2,2 @@"]) {
+  for (const [header, expectedCounts] of [
+    ["@@ -2,2 +2 @@", "old=2, new=1"],
+    ["@@ -2 +2,2 @@", "old=1, new=2"],
+    ["@@ -2,2 +2,2 @@", "old=2, new=2"],
+  ] as const) {
     test(`rejects the whole patch when the final hunk is incomplete: ${header}`, async () => {
       const before = "A\r\nB\r\nC\r\n";
       const files = new Map([["note", before]]);
@@ -109,8 +113,11 @@ suite("apply_patch tool", () => {
       const result = await applyPatchHandlerForced(args);
       assert.strictEqual(files.get("note"), before);
       assert.deepStrictEqual(previews, []);
-      assert.match(preview, /hunk line count/);
-      assert.match(result, /hunk line count/);
+      for (const error of [preview, result]) {
+        assert.match(error, /hunk line count mismatch.*hunk 2/);
+        assert.ok(error.includes(`expected ${expectedCounts}`));
+        assert.match(error, /got old=1, new=1/);
+      }
     });
   }
 
