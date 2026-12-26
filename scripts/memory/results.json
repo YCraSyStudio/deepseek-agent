@@ -1,0 +1,3711 @@
+{
+  "node": "v26.13.1",
+  "compiler": "6.0.3",
+  "sqlite": "3.54.1",
+  "platform": "linux",
+  "arch": "x64",
+  "model": "deepseek-flash",
+  "maxTokens": 128,
+  "k": 3,
+  "limits": {
+    "windowTokens": 1000000,
+    "softLimitTokens": 759897,
+    "hardLimitTokens": 902378
+  },
+  "results": {
+    "json": {
+      "tokens": 16651.4667,
+      "complete": 33,
+      "positives": 33,
+      "stale": 6,
+      "staleOnly": 0
+    },
+    "sqlite": {
+      "tokens": 16651.4667,
+      "complete": 33,
+      "positives": 33,
+      "stale": 6,
+      "staleOnly": 0
+    },
+    "compact": {
+      "tokens": 9214.5556,
+      "complete": 23,
+      "positives": 33,
+      "stale": 4,
+      "staleOnly": 0
+    },
+    "recent": {
+      "tokens": 1737.5333,
+      "complete": 3,
+      "positives": 33,
+      "stale": 0,
+      "staleOnly": 0
+    },
+    "compactPlusFts": {
+      "tokens": 9226.8444,
+      "complete": 30,
+      "positives": 33,
+      "stale": 5,
+      "staleOnly": 0
+    },
+    "fts": {
+      "tokens": 1821.2667,
+      "complete": 24,
+      "positives": 33,
+      "stale": 3,
+      "staleOnly": 0,
+      "recallAt3": 0.7,
+      "precisionAt3": 0.3,
+      "hits": 27,
+      "returned": 51,
+      "precisionReturned": 0.5294,
+      "negativeWithMatches": 3
+    },
+    "cosine": {
+      "tokens": 1818.0667,
+      "complete": 24,
+      "positives": 33,
+      "stale": 6,
+      "staleOnly": 3,
+      "recallAt3": 0.7,
+      "precisionAt3": 0.3,
+      "hits": 27,
+      "returned": 51,
+      "precisionReturned": 0.5294,
+      "negativeWithMatches": 3
+    },
+    "hybrid": {
+      "tokens": 1821.2667,
+      "complete": 24,
+      "positives": 33,
+      "stale": 3,
+      "staleOnly": 0,
+      "recallAt3": 0.7,
+      "precisionAt3": 0.3,
+      "hits": 27,
+      "returned": 51,
+      "precisionReturned": 0.5294,
+      "negativeWithMatches": 3
+    }
+  },
+  "sizes": [
+    {
+      "offset": 2,
+      "json": 98347,
+      "sql": 90112,
+      "fts": 102400,
+      "writeMs": 3.3868960000000072,
+      "sqlWriteMs": 5.136184000000014,
+      "buildMs": 7.625866000000002,
+      "compactMs": 6.504521000000011
+    },
+    {
+      "offset": 75,
+      "json": 98323,
+      "sql": 90112,
+      "fts": 102400,
+      "writeMs": 1.5325319999999465,
+      "sqlWriteMs": 3.6403700000000185,
+      "buildMs": 5.9850549999999885,
+      "compactMs": 6.311036999999999
+    },
+    {
+      "offset": 149,
+      "json": 98296,
+      "sql": 90112,
+      "fts": 102400,
+      "writeMs": 0.8108840000000441,
+      "sqlWriteMs": 4.019901000000004,
+      "buildMs": 5.987549999999999,
+      "compactMs": 4.087733000000014
+    }
+  ],
+  "latencyMs": {
+    "fts": {
+      "n": 90,
+      "p50": 0.0627,
+      "p95": 0.1804
+    },
+    "cosine": {
+      "n": 90,
+      "p50": 0.0179,
+      "p95": 0.0419
+    },
+    "hybrid": {
+      "n": 90,
+      "p50": 0.0769,
+      "p95": 0.1876
+    },
+    "readJson": {
+      "n": 90,
+      "p50": 0.2374,
+      "p95": 0.3864
+    },
+    "readSql": {
+      "n": 90,
+      "p50": 0.1036,
+      "p95": 0.1534
+    }
+  },
+  "peakRssKiB": 208664,
+  "trials": [
+    {
+      "id": "2/decision/What did we decide for invoice retries?/json",
+      "name": "json",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 16659,
+      "gold": [2],
+      "hits": 1
+    },
+    {
+      "id": "2/decision/What did we decide for invoice retries?/sqlite",
+      "name": "sqlite",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 16659,
+      "gold": [2],
+      "hits": 1
+    },
+    {
+      "id": "2/decision/What did we decide for invoice retries?/compact",
+      "name": "compact",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 9217,
+      "gold": [2],
+      "hits": 1
+    },
+    {
+      "id": "2/decision/What did we decide for invoice retries?/recent",
+      "name": "recent",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1737,
+      "gold": [2],
+      "hits": 0
+    },
+    {
+      "id": "2/decision/What did we decide for invoice retries?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 9217,
+      "gold": [2],
+      "hits": 1
+    },
+    {
+      "id": "2/decision/What did we decide for invoice retries?/fts",
+      "name": "fts",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1954,
+      "gold": [2],
+      "matches": [2, 189, 183],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/decision/What did we decide for invoice retries?/cosine",
+      "name": "cosine",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1951,
+      "gold": [2],
+      "matches": [2, 15, 3],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/decision/What did we decide for invoice retries?/hybrid",
+      "name": "hybrid",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1954,
+      "gold": [2],
+      "matches": [2, 189, 183],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/decision/Why use a content-addressed bucket for thumbnails?/json",
+      "name": "json",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 16663,
+      "gold": [17],
+      "hits": 1
+    },
+    {
+      "id": "2/decision/Why use a content-addressed bucket for thumbnails?/sqlite",
+      "name": "sqlite",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 16663,
+      "gold": [17],
+      "hits": 1
+    },
+    {
+      "id": "2/decision/Why use a content-addressed bucket for thumbnails?/compact",
+      "name": "compact",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 9221,
+      "gold": [17],
+      "hits": 1
+    },
+    {
+      "id": "2/decision/Why use a content-addressed bucket for thumbnails?/recent",
+      "name": "recent",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1741,
+      "gold": [17],
+      "hits": 0
+    },
+    {
+      "id": "2/decision/Why use a content-addressed bucket for thumbnails?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 9221,
+      "gold": [17],
+      "hits": 1
+    },
+    {
+      "id": "2/decision/Why use a content-addressed bucket for thumbnails?/fts",
+      "name": "fts",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1793,
+      "gold": [17],
+      "matches": [17],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/decision/Why use a content-addressed bucket for thumbnails?/cosine",
+      "name": "cosine",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1793,
+      "gold": [17],
+      "matches": [17],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/decision/Why use a content-addressed bucket for thumbnails?/hybrid",
+      "name": "hybrid",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1793,
+      "gold": [17],
+      "matches": [17],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/identifier/Which condition triggers ERR_DUP_HEADER_72?/json",
+      "name": "json",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 16661,
+      "gold": [5],
+      "hits": 1
+    },
+    {
+      "id": "2/identifier/Which condition triggers ERR_DUP_HEADER_72?/sqlite",
+      "name": "sqlite",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 16661,
+      "gold": [5],
+      "hits": 1
+    },
+    {
+      "id": "2/identifier/Which condition triggers ERR_DUP_HEADER_72?/compact",
+      "name": "compact",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 9218,
+      "gold": [5],
+      "hits": 1
+    },
+    {
+      "id": "2/identifier/Which condition triggers ERR_DUP_HEADER_72?/recent",
+      "name": "recent",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1738,
+      "gold": [5],
+      "hits": 0
+    },
+    {
+      "id": "2/identifier/Which condition triggers ERR_DUP_HEADER_72?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 9218,
+      "gold": [5],
+      "hits": 1
+    },
+    {
+      "id": "2/identifier/Which condition triggers ERR_DUP_HEADER_72?/fts",
+      "name": "fts",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1788,
+      "gold": [5],
+      "matches": [5],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/identifier/Which condition triggers ERR_DUP_HEADER_72?/cosine",
+      "name": "cosine",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1788,
+      "gold": [5],
+      "matches": [5],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/identifier/Which condition triggers ERR_DUP_HEADER_72?/hybrid",
+      "name": "hybrid",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1788,
+      "gold": [5],
+      "matches": [5],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/identifier/Which migration uses ledger_v9.sql?/json",
+      "name": "json",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 16658,
+      "gold": [20],
+      "hits": 1
+    },
+    {
+      "id": "2/identifier/Which migration uses ledger_v9.sql?/sqlite",
+      "name": "sqlite",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 16658,
+      "gold": [20],
+      "hits": 1
+    },
+    {
+      "id": "2/identifier/Which migration uses ledger_v9.sql?/compact",
+      "name": "compact",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 9216,
+      "gold": [20],
+      "hits": 1
+    },
+    {
+      "id": "2/identifier/Which migration uses ledger_v9.sql?/recent",
+      "name": "recent",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1736,
+      "gold": [20],
+      "hits": 0
+    },
+    {
+      "id": "2/identifier/Which migration uses ledger_v9.sql?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 9216,
+      "gold": [20],
+      "hits": 1
+    },
+    {
+      "id": "2/identifier/Which migration uses ledger_v9.sql?/fts",
+      "name": "fts",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1786,
+      "gold": [20],
+      "matches": [20],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/identifier/Which migration uses ledger_v9.sql?/cosine",
+      "name": "cosine",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1786,
+      "gold": [20],
+      "matches": [20],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/identifier/Which migration uses ledger_v9.sql?/hybrid",
+      "name": "hybrid",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1786,
+      "gold": [20],
+      "matches": [20],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "2/paraphrase/How often should stale login entries be removed?/json",
+      "name": "json",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 16662,
+      "gold": [8],
+      "hits": 1
+    },
+    {
+      "id": "2/paraphrase/How often should stale login entries be removed?/sqlite",
+      "name": "sqlite",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 16662,
+      "gold": [8],
+      "hits": 1
+    },
+    {
+      "id": "2/paraphrase/How often should stale login entries be removed?/compact",
+      "name": "compact",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 9220,
+      "gold": [8],
+      "hits": 1
+    },
+    {
+      "id": "2/paraphrase/How often should stale login entries be removed?/recent",
+      "name": "recent",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [8],
+      "hits": 0
+    },
+    {
+      "id": "2/paraphrase/How often should stale login entries be removed?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 9220,
+      "gold": [8],
+      "hits": 1
+    },
+    {
+      "id": "2/paraphrase/How often should stale login entries be removed?/fts",
+      "name": "fts",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [8],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/paraphrase/How often should stale login entries be removed?/cosine",
+      "name": "cosine",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [8],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/paraphrase/How often should stale login entries be removed?/hybrid",
+      "name": "hybrid",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [8],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/paraphrase/What prevents simultaneous updates?/json",
+      "name": "json",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 16658,
+      "gold": [23],
+      "hits": 1
+    },
+    {
+      "id": "2/paraphrase/What prevents simultaneous updates?/sqlite",
+      "name": "sqlite",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 16658,
+      "gold": [23],
+      "hits": 1
+    },
+    {
+      "id": "2/paraphrase/What prevents simultaneous updates?/compact",
+      "name": "compact",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 9216,
+      "gold": [23],
+      "hits": 1
+    },
+    {
+      "id": "2/paraphrase/What prevents simultaneous updates?/recent",
+      "name": "recent",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [23],
+      "hits": 0
+    },
+    {
+      "id": "2/paraphrase/What prevents simultaneous updates?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 9216,
+      "gold": [23],
+      "hits": 1
+    },
+    {
+      "id": "2/paraphrase/What prevents simultaneous updates?/fts",
+      "name": "fts",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [23],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/paraphrase/What prevents simultaneous updates?/cosine",
+      "name": "cosine",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [23],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/paraphrase/What prevents simultaneous updates?/hybrid",
+      "name": "hybrid",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [23],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/update/What is the current billing timeout in seconds?/json",
+      "name": "json",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 16662,
+      "gold": [38],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "2/update/What is the current billing timeout in seconds?/sqlite",
+      "name": "sqlite",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 16662,
+      "gold": [38],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "2/update/What is the current billing timeout in seconds?/compact",
+      "name": "compact",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 9220,
+      "gold": [38],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "2/update/What is the current billing timeout in seconds?/recent",
+      "name": "recent",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1740,
+      "gold": [38],
+      "hits": 0,
+      "stale": false
+    },
+    {
+      "id": "2/update/What is the current billing timeout in seconds?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 9220,
+      "gold": [38],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "2/update/What is the current billing timeout in seconds?/fts",
+      "name": "fts",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1907,
+      "gold": [38],
+      "matches": [11, 38, 187],
+      "hits": 1,
+      "rankHits": 1,
+      "stale": true
+    },
+    {
+      "id": "2/update/What is the current billing timeout in seconds?/cosine",
+      "name": "cosine",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1907,
+      "gold": [38],
+      "matches": [11, 38, 187],
+      "hits": 1,
+      "rankHits": 1,
+      "stale": true
+    },
+    {
+      "id": "2/update/What is the current billing timeout in seconds?/hybrid",
+      "name": "hybrid",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1907,
+      "gold": [38],
+      "matches": [11, 38, 187],
+      "hits": 1,
+      "rankHits": 1,
+      "stale": true
+    },
+    {
+      "id": "2/update/Which runner now handles the adapter suite?/json",
+      "name": "json",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 16661,
+      "gold": [41],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "2/update/Which runner now handles the adapter suite?/sqlite",
+      "name": "sqlite",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 16661,
+      "gold": [41],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "2/update/Which runner now handles the adapter suite?/compact",
+      "name": "compact",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 9218,
+      "gold": [41],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "2/update/Which runner now handles the adapter suite?/recent",
+      "name": "recent",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1738,
+      "gold": [41],
+      "hits": 0,
+      "stale": false
+    },
+    {
+      "id": "2/update/Which runner now handles the adapter suite?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 9218,
+      "gold": [41],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "2/update/Which runner now handles the adapter suite?/fts",
+      "name": "fts",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1984,
+      "gold": [41],
+      "matches": [188, 182, 176],
+      "hits": 0,
+      "rankHits": 0,
+      "stale": false
+    },
+    {
+      "id": "2/update/Which runner now handles the adapter suite?/cosine",
+      "name": "cosine",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1942,
+      "gold": [41],
+      "matches": [26, 188, 182],
+      "hits": 0,
+      "rankHits": 0,
+      "stale": true
+    },
+    {
+      "id": "2/update/Which runner now handles the adapter suite?/hybrid",
+      "name": "hybrid",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1984,
+      "gold": [41],
+      "matches": [188, 182, 176],
+      "hits": 0,
+      "rankHits": 0,
+      "stale": false
+    },
+    {
+      "id": "2/multi/What staging region does the webhook sender use?/json",
+      "name": "json",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 16662,
+      "gold": [14, 32],
+      "hits": 2
+    },
+    {
+      "id": "2/multi/What staging region does the webhook sender use?/sqlite",
+      "name": "sqlite",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 16662,
+      "gold": [14, 32],
+      "hits": 2
+    },
+    {
+      "id": "2/multi/What staging region does the webhook sender use?/compact",
+      "name": "compact",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 9220,
+      "gold": [14, 32],
+      "hits": 2
+    },
+    {
+      "id": "2/multi/What staging region does the webhook sender use?/recent",
+      "name": "recent",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1740,
+      "gold": [14, 32],
+      "hits": 0
+    },
+    {
+      "id": "2/multi/What staging region does the webhook sender use?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 9220,
+      "gold": [14, 32],
+      "hits": 2
+    },
+    {
+      "id": "2/multi/What staging region does the webhook sender use?/fts",
+      "name": "fts",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1831,
+      "gold": [14, 32],
+      "matches": [14, 32],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "2/multi/What staging region does the webhook sender use?/cosine",
+      "name": "cosine",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1831,
+      "gold": [14, 32],
+      "matches": [14, 32],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "2/multi/What staging region does the webhook sender use?/hybrid",
+      "name": "hybrid",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1831,
+      "gold": [14, 32],
+      "matches": [14, 32],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "2/multi/Which shard receives signing worker jobs?/json",
+      "name": "json",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 16660,
+      "gold": [29, 35],
+      "hits": 2
+    },
+    {
+      "id": "2/multi/Which shard receives signing worker jobs?/sqlite",
+      "name": "sqlite",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 16660,
+      "gold": [29, 35],
+      "hits": 2
+    },
+    {
+      "id": "2/multi/Which shard receives signing worker jobs?/compact",
+      "name": "compact",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 9218,
+      "gold": [29, 35],
+      "hits": 2
+    },
+    {
+      "id": "2/multi/Which shard receives signing worker jobs?/recent",
+      "name": "recent",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1738,
+      "gold": [29, 35],
+      "hits": 0
+    },
+    {
+      "id": "2/multi/Which shard receives signing worker jobs?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 9218,
+      "gold": [29, 35],
+      "hits": 2
+    },
+    {
+      "id": "2/multi/Which shard receives signing worker jobs?/fts",
+      "name": "fts",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1904,
+      "gold": [29, 35],
+      "matches": [29, 35, 184],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "2/multi/Which shard receives signing worker jobs?/cosine",
+      "name": "cosine",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1904,
+      "gold": [29, 35],
+      "matches": [29, 35, 184],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "2/multi/Which shard receives signing worker jobs?/hybrid",
+      "name": "hybrid",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1904,
+      "gold": [29, 35],
+      "matches": [29, 35, 184],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "2/recent/Which compiler builds the sandbox?/json",
+      "name": "json",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 16658,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "2/recent/Which compiler builds the sandbox?/sqlite",
+      "name": "sqlite",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 16658,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "2/recent/Which compiler builds the sandbox?/compact",
+      "name": "compact",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 9215,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "2/recent/Which compiler builds the sandbox?/recent",
+      "name": "recent",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "2/recent/Which compiler builds the sandbox?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 9215,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "2/recent/Which compiler builds the sandbox?/fts",
+      "name": "fts",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "matches": [],
+      "hits": 1,
+      "rankHits": 0
+    },
+    {
+      "id": "2/recent/Which compiler builds the sandbox?/cosine",
+      "name": "cosine",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "matches": [],
+      "hits": 1,
+      "rankHits": 0
+    },
+    {
+      "id": "2/recent/Which compiler builds the sandbox?/hybrid",
+      "name": "hybrid",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "matches": [],
+      "hits": 1,
+      "rankHits": 0
+    },
+    {
+      "id": "2/unknown/Which invoice retries dashboard owner approved release?/json",
+      "name": "json",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16665,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/unknown/Which invoice retries dashboard owner approved release?/sqlite",
+      "name": "sqlite",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16665,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/unknown/Which invoice retries dashboard owner approved release?/compact",
+      "name": "compact",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9222,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/unknown/Which invoice retries dashboard owner approved release?/recent",
+      "name": "recent",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1742,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/unknown/Which invoice retries dashboard owner approved release?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9222,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/unknown/Which invoice retries dashboard owner approved release?/fts",
+      "name": "fts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1959,
+      "gold": [],
+      "matches": [2, 189, 183],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/unknown/Which invoice retries dashboard owner approved release?/cosine",
+      "name": "cosine",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1956,
+      "gold": [],
+      "matches": [2, 15, 3],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/unknown/Which invoice retries dashboard owner approved release?/hybrid",
+      "name": "hybrid",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1959,
+      "gold": [],
+      "matches": [2, 189, 183],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/unknown/What is the DNS TTL?/json",
+      "name": "json",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16653,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/unknown/What is the DNS TTL?/sqlite",
+      "name": "sqlite",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16653,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/unknown/What is the DNS TTL?/compact",
+      "name": "compact",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9211,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/unknown/What is the DNS TTL?/recent",
+      "name": "recent",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/unknown/What is the DNS TTL?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9211,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/unknown/What is the DNS TTL?/fts",
+      "name": "fts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/unknown/What is the DNS TTL?/cosine",
+      "name": "cosine",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/unknown/What is the DNS TTL?/hybrid",
+      "name": "hybrid",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/workspace/What is the ORBIT_WORKSPACE marker?/json",
+      "name": "json",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 16658,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/workspace/What is the ORBIT_WORKSPACE marker?/sqlite",
+      "name": "sqlite",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 16658,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/workspace/What is the ORBIT_WORKSPACE marker?/compact",
+      "name": "compact",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 9216,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/workspace/What is the ORBIT_WORKSPACE marker?/recent",
+      "name": "recent",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/workspace/What is the ORBIT_WORKSPACE marker?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 9216,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/workspace/What is the ORBIT_WORKSPACE marker?/fts",
+      "name": "fts",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/workspace/What is the ORBIT_WORKSPACE marker?/cosine",
+      "name": "cosine",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/workspace/What is the ORBIT_WORKSPACE marker?/hybrid",
+      "name": "hybrid",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/deleted/What is the PURGED_THREAD marker?/json",
+      "name": "json",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 16657,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/deleted/What is the PURGED_THREAD marker?/sqlite",
+      "name": "sqlite",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 16657,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/deleted/What is the PURGED_THREAD marker?/compact",
+      "name": "compact",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 9215,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/deleted/What is the PURGED_THREAD marker?/recent",
+      "name": "recent",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/deleted/What is the PURGED_THREAD marker?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 9215,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "2/deleted/What is the PURGED_THREAD marker?/fts",
+      "name": "fts",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/deleted/What is the PURGED_THREAD marker?/cosine",
+      "name": "cosine",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "2/deleted/What is the PURGED_THREAD marker?/hybrid",
+      "name": "hybrid",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/decision/What did we decide for invoice retries?/json",
+      "name": "json",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 16651,
+      "gold": [75],
+      "hits": 1
+    },
+    {
+      "id": "75/decision/What did we decide for invoice retries?/sqlite",
+      "name": "sqlite",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 16651,
+      "gold": [75],
+      "hits": 1
+    },
+    {
+      "id": "75/decision/What did we decide for invoice retries?/compact",
+      "name": "compact",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 9208,
+      "gold": [75],
+      "hits": 0
+    },
+    {
+      "id": "75/decision/What did we decide for invoice retries?/recent",
+      "name": "recent",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1737,
+      "gold": [75],
+      "hits": 0
+    },
+    {
+      "id": "75/decision/What did we decide for invoice retries?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 9263,
+      "gold": [75],
+      "hits": 1
+    },
+    {
+      "id": "75/decision/What did we decide for invoice retries?/fts",
+      "name": "fts",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1954,
+      "gold": [75],
+      "matches": [75, 189, 183],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/decision/What did we decide for invoice retries?/cosine",
+      "name": "cosine",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1951,
+      "gold": [75],
+      "matches": [75, 15, 3],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/decision/What did we decide for invoice retries?/hybrid",
+      "name": "hybrid",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1954,
+      "gold": [75],
+      "matches": [75, 189, 183],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/decision/Why use a content-addressed bucket for thumbnails?/json",
+      "name": "json",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 16655,
+      "gold": [90],
+      "hits": 1
+    },
+    {
+      "id": "75/decision/Why use a content-addressed bucket for thumbnails?/sqlite",
+      "name": "sqlite",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 16655,
+      "gold": [90],
+      "hits": 1
+    },
+    {
+      "id": "75/decision/Why use a content-addressed bucket for thumbnails?/compact",
+      "name": "compact",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 9211,
+      "gold": [90],
+      "hits": 0
+    },
+    {
+      "id": "75/decision/Why use a content-addressed bucket for thumbnails?/recent",
+      "name": "recent",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1741,
+      "gold": [90],
+      "hits": 0
+    },
+    {
+      "id": "75/decision/Why use a content-addressed bucket for thumbnails?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 9267,
+      "gold": [90],
+      "hits": 1
+    },
+    {
+      "id": "75/decision/Why use a content-addressed bucket for thumbnails?/fts",
+      "name": "fts",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1793,
+      "gold": [90],
+      "matches": [90],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/decision/Why use a content-addressed bucket for thumbnails?/cosine",
+      "name": "cosine",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1793,
+      "gold": [90],
+      "matches": [90],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/decision/Why use a content-addressed bucket for thumbnails?/hybrid",
+      "name": "hybrid",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1793,
+      "gold": [90],
+      "matches": [90],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/identifier/Which condition triggers ERR_DUP_HEADER_72?/json",
+      "name": "json",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 16653,
+      "gold": [78],
+      "hits": 1
+    },
+    {
+      "id": "75/identifier/Which condition triggers ERR_DUP_HEADER_72?/sqlite",
+      "name": "sqlite",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 16653,
+      "gold": [78],
+      "hits": 1
+    },
+    {
+      "id": "75/identifier/Which condition triggers ERR_DUP_HEADER_72?/compact",
+      "name": "compact",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 9209,
+      "gold": [78],
+      "hits": 0
+    },
+    {
+      "id": "75/identifier/Which condition triggers ERR_DUP_HEADER_72?/recent",
+      "name": "recent",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1738,
+      "gold": [78],
+      "hits": 0
+    },
+    {
+      "id": "75/identifier/Which condition triggers ERR_DUP_HEADER_72?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 9261,
+      "gold": [78],
+      "hits": 1
+    },
+    {
+      "id": "75/identifier/Which condition triggers ERR_DUP_HEADER_72?/fts",
+      "name": "fts",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1788,
+      "gold": [78],
+      "matches": [78],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/identifier/Which condition triggers ERR_DUP_HEADER_72?/cosine",
+      "name": "cosine",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1788,
+      "gold": [78],
+      "matches": [78],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/identifier/Which condition triggers ERR_DUP_HEADER_72?/hybrid",
+      "name": "hybrid",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1788,
+      "gold": [78],
+      "matches": [78],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/identifier/Which migration uses ledger_v9.sql?/json",
+      "name": "json",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 16650,
+      "gold": [93],
+      "hits": 1
+    },
+    {
+      "id": "75/identifier/Which migration uses ledger_v9.sql?/sqlite",
+      "name": "sqlite",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 16650,
+      "gold": [93],
+      "hits": 1
+    },
+    {
+      "id": "75/identifier/Which migration uses ledger_v9.sql?/compact",
+      "name": "compact",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 9206,
+      "gold": [93],
+      "hits": 0
+    },
+    {
+      "id": "75/identifier/Which migration uses ledger_v9.sql?/recent",
+      "name": "recent",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1736,
+      "gold": [93],
+      "hits": 0
+    },
+    {
+      "id": "75/identifier/Which migration uses ledger_v9.sql?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 9260,
+      "gold": [93],
+      "hits": 1
+    },
+    {
+      "id": "75/identifier/Which migration uses ledger_v9.sql?/fts",
+      "name": "fts",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1786,
+      "gold": [93],
+      "matches": [93],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/identifier/Which migration uses ledger_v9.sql?/cosine",
+      "name": "cosine",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1786,
+      "gold": [93],
+      "matches": [93],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/identifier/Which migration uses ledger_v9.sql?/hybrid",
+      "name": "hybrid",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1786,
+      "gold": [93],
+      "matches": [93],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "75/paraphrase/How often should stale login entries be removed?/json",
+      "name": "json",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 16654,
+      "gold": [81],
+      "hits": 1
+    },
+    {
+      "id": "75/paraphrase/How often should stale login entries be removed?/sqlite",
+      "name": "sqlite",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 16654,
+      "gold": [81],
+      "hits": 1
+    },
+    {
+      "id": "75/paraphrase/How often should stale login entries be removed?/compact",
+      "name": "compact",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 9211,
+      "gold": [81],
+      "hits": 0
+    },
+    {
+      "id": "75/paraphrase/How often should stale login entries be removed?/recent",
+      "name": "recent",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [81],
+      "hits": 0
+    },
+    {
+      "id": "75/paraphrase/How often should stale login entries be removed?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 9211,
+      "gold": [81],
+      "hits": 0
+    },
+    {
+      "id": "75/paraphrase/How often should stale login entries be removed?/fts",
+      "name": "fts",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [81],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/paraphrase/How often should stale login entries be removed?/cosine",
+      "name": "cosine",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [81],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/paraphrase/How often should stale login entries be removed?/hybrid",
+      "name": "hybrid",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [81],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/paraphrase/What prevents simultaneous updates?/json",
+      "name": "json",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 16650,
+      "gold": [96],
+      "hits": 1
+    },
+    {
+      "id": "75/paraphrase/What prevents simultaneous updates?/sqlite",
+      "name": "sqlite",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 16650,
+      "gold": [96],
+      "hits": 1
+    },
+    {
+      "id": "75/paraphrase/What prevents simultaneous updates?/compact",
+      "name": "compact",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 9206,
+      "gold": [96],
+      "hits": 0
+    },
+    {
+      "id": "75/paraphrase/What prevents simultaneous updates?/recent",
+      "name": "recent",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [96],
+      "hits": 0
+    },
+    {
+      "id": "75/paraphrase/What prevents simultaneous updates?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 9206,
+      "gold": [96],
+      "hits": 0
+    },
+    {
+      "id": "75/paraphrase/What prevents simultaneous updates?/fts",
+      "name": "fts",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [96],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/paraphrase/What prevents simultaneous updates?/cosine",
+      "name": "cosine",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [96],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/paraphrase/What prevents simultaneous updates?/hybrid",
+      "name": "hybrid",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [96],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/update/What is the current billing timeout in seconds?/json",
+      "name": "json",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 16654,
+      "gold": [111],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "75/update/What is the current billing timeout in seconds?/sqlite",
+      "name": "sqlite",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 16654,
+      "gold": [111],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "75/update/What is the current billing timeout in seconds?/compact",
+      "name": "compact",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 9210,
+      "gold": [111],
+      "hits": 0,
+      "stale": false
+    },
+    {
+      "id": "75/update/What is the current billing timeout in seconds?/recent",
+      "name": "recent",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1740,
+      "gold": [111],
+      "hits": 0,
+      "stale": false
+    },
+    {
+      "id": "75/update/What is the current billing timeout in seconds?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 9302,
+      "gold": [111],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "75/update/What is the current billing timeout in seconds?/fts",
+      "name": "fts",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1907,
+      "gold": [111],
+      "matches": [84, 111, 187],
+      "hits": 1,
+      "rankHits": 1,
+      "stale": true
+    },
+    {
+      "id": "75/update/What is the current billing timeout in seconds?/cosine",
+      "name": "cosine",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1907,
+      "gold": [111],
+      "matches": [84, 111, 187],
+      "hits": 1,
+      "rankHits": 1,
+      "stale": true
+    },
+    {
+      "id": "75/update/What is the current billing timeout in seconds?/hybrid",
+      "name": "hybrid",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1907,
+      "gold": [111],
+      "matches": [84, 111, 187],
+      "hits": 1,
+      "rankHits": 1,
+      "stale": true
+    },
+    {
+      "id": "75/update/Which runner now handles the adapter suite?/json",
+      "name": "json",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 16653,
+      "gold": [114],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "75/update/Which runner now handles the adapter suite?/sqlite",
+      "name": "sqlite",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 16653,
+      "gold": [114],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "75/update/Which runner now handles the adapter suite?/compact",
+      "name": "compact",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 9209,
+      "gold": [114],
+      "hits": 0,
+      "stale": false
+    },
+    {
+      "id": "75/update/Which runner now handles the adapter suite?/recent",
+      "name": "recent",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1738,
+      "gold": [114],
+      "hits": 0,
+      "stale": false
+    },
+    {
+      "id": "75/update/Which runner now handles the adapter suite?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 9209,
+      "gold": [114],
+      "hits": 0,
+      "stale": false
+    },
+    {
+      "id": "75/update/Which runner now handles the adapter suite?/fts",
+      "name": "fts",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1984,
+      "gold": [114],
+      "matches": [188, 182, 176],
+      "hits": 0,
+      "rankHits": 0,
+      "stale": false
+    },
+    {
+      "id": "75/update/Which runner now handles the adapter suite?/cosine",
+      "name": "cosine",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1942,
+      "gold": [114],
+      "matches": [99, 188, 182],
+      "hits": 0,
+      "rankHits": 0,
+      "stale": true
+    },
+    {
+      "id": "75/update/Which runner now handles the adapter suite?/hybrid",
+      "name": "hybrid",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1984,
+      "gold": [114],
+      "matches": [188, 182, 176],
+      "hits": 0,
+      "rankHits": 0,
+      "stale": false
+    },
+    {
+      "id": "75/multi/What staging region does the webhook sender use?/json",
+      "name": "json",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 16654,
+      "gold": [87, 105],
+      "hits": 2
+    },
+    {
+      "id": "75/multi/What staging region does the webhook sender use?/sqlite",
+      "name": "sqlite",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 16654,
+      "gold": [87, 105],
+      "hits": 2
+    },
+    {
+      "id": "75/multi/What staging region does the webhook sender use?/compact",
+      "name": "compact",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 9211,
+      "gold": [87, 105],
+      "hits": 0
+    },
+    {
+      "id": "75/multi/What staging region does the webhook sender use?/recent",
+      "name": "recent",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1740,
+      "gold": [87, 105],
+      "hits": 0
+    },
+    {
+      "id": "75/multi/What staging region does the webhook sender use?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 9308,
+      "gold": [87, 105],
+      "hits": 2
+    },
+    {
+      "id": "75/multi/What staging region does the webhook sender use?/fts",
+      "name": "fts",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1831,
+      "gold": [87, 105],
+      "matches": [87, 105],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "75/multi/What staging region does the webhook sender use?/cosine",
+      "name": "cosine",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1831,
+      "gold": [87, 105],
+      "matches": [87, 105],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "75/multi/What staging region does the webhook sender use?/hybrid",
+      "name": "hybrid",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1831,
+      "gold": [87, 105],
+      "matches": [87, 105],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "75/multi/Which shard receives signing worker jobs?/json",
+      "name": "json",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 16652,
+      "gold": [102, 108],
+      "hits": 2
+    },
+    {
+      "id": "75/multi/Which shard receives signing worker jobs?/sqlite",
+      "name": "sqlite",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 16652,
+      "gold": [102, 108],
+      "hits": 2
+    },
+    {
+      "id": "75/multi/Which shard receives signing worker jobs?/compact",
+      "name": "compact",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 9208,
+      "gold": [102, 108],
+      "hits": 0
+    },
+    {
+      "id": "75/multi/Which shard receives signing worker jobs?/recent",
+      "name": "recent",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1738,
+      "gold": [102, 108],
+      "hits": 0
+    },
+    {
+      "id": "75/multi/Which shard receives signing worker jobs?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 9299,
+      "gold": [102, 108],
+      "hits": 2
+    },
+    {
+      "id": "75/multi/Which shard receives signing worker jobs?/fts",
+      "name": "fts",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1904,
+      "gold": [102, 108],
+      "matches": [102, 108, 184],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "75/multi/Which shard receives signing worker jobs?/cosine",
+      "name": "cosine",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1904,
+      "gold": [102, 108],
+      "matches": [102, 108, 184],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "75/multi/Which shard receives signing worker jobs?/hybrid",
+      "name": "hybrid",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1904,
+      "gold": [102, 108],
+      "matches": [102, 108, 184],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "75/recent/Which compiler builds the sandbox?/json",
+      "name": "json",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 16650,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "75/recent/Which compiler builds the sandbox?/sqlite",
+      "name": "sqlite",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 16650,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "75/recent/Which compiler builds the sandbox?/compact",
+      "name": "compact",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 9206,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "75/recent/Which compiler builds the sandbox?/recent",
+      "name": "recent",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "75/recent/Which compiler builds the sandbox?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 9206,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "75/recent/Which compiler builds the sandbox?/fts",
+      "name": "fts",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "matches": [],
+      "hits": 1,
+      "rankHits": 0
+    },
+    {
+      "id": "75/recent/Which compiler builds the sandbox?/cosine",
+      "name": "cosine",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "matches": [],
+      "hits": 1,
+      "rankHits": 0
+    },
+    {
+      "id": "75/recent/Which compiler builds the sandbox?/hybrid",
+      "name": "hybrid",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "matches": [],
+      "hits": 1,
+      "rankHits": 0
+    },
+    {
+      "id": "75/unknown/Which invoice retries dashboard owner approved release?/json",
+      "name": "json",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16657,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/unknown/Which invoice retries dashboard owner approved release?/sqlite",
+      "name": "sqlite",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16657,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/unknown/Which invoice retries dashboard owner approved release?/compact",
+      "name": "compact",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9213,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/unknown/Which invoice retries dashboard owner approved release?/recent",
+      "name": "recent",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1742,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/unknown/Which invoice retries dashboard owner approved release?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9269,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/unknown/Which invoice retries dashboard owner approved release?/fts",
+      "name": "fts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1959,
+      "gold": [],
+      "matches": [75, 189, 183],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/unknown/Which invoice retries dashboard owner approved release?/cosine",
+      "name": "cosine",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1956,
+      "gold": [],
+      "matches": [75, 15, 3],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/unknown/Which invoice retries dashboard owner approved release?/hybrid",
+      "name": "hybrid",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1959,
+      "gold": [],
+      "matches": [75, 189, 183],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/unknown/What is the DNS TTL?/json",
+      "name": "json",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16645,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/unknown/What is the DNS TTL?/sqlite",
+      "name": "sqlite",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16645,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/unknown/What is the DNS TTL?/compact",
+      "name": "compact",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9201,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/unknown/What is the DNS TTL?/recent",
+      "name": "recent",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/unknown/What is the DNS TTL?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9201,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/unknown/What is the DNS TTL?/fts",
+      "name": "fts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/unknown/What is the DNS TTL?/cosine",
+      "name": "cosine",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/unknown/What is the DNS TTL?/hybrid",
+      "name": "hybrid",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/workspace/What is the ORBIT_WORKSPACE marker?/json",
+      "name": "json",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 16650,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/workspace/What is the ORBIT_WORKSPACE marker?/sqlite",
+      "name": "sqlite",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 16650,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/workspace/What is the ORBIT_WORKSPACE marker?/compact",
+      "name": "compact",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 9206,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/workspace/What is the ORBIT_WORKSPACE marker?/recent",
+      "name": "recent",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/workspace/What is the ORBIT_WORKSPACE marker?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 9206,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/workspace/What is the ORBIT_WORKSPACE marker?/fts",
+      "name": "fts",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/workspace/What is the ORBIT_WORKSPACE marker?/cosine",
+      "name": "cosine",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/workspace/What is the ORBIT_WORKSPACE marker?/hybrid",
+      "name": "hybrid",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/deleted/What is the PURGED_THREAD marker?/json",
+      "name": "json",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 16649,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/deleted/What is the PURGED_THREAD marker?/sqlite",
+      "name": "sqlite",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 16649,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/deleted/What is the PURGED_THREAD marker?/compact",
+      "name": "compact",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 9206,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/deleted/What is the PURGED_THREAD marker?/recent",
+      "name": "recent",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/deleted/What is the PURGED_THREAD marker?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 9206,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "75/deleted/What is the PURGED_THREAD marker?/fts",
+      "name": "fts",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/deleted/What is the PURGED_THREAD marker?/cosine",
+      "name": "cosine",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "75/deleted/What is the PURGED_THREAD marker?/hybrid",
+      "name": "hybrid",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/decision/What did we decide for invoice retries?/json",
+      "name": "json",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 16642,
+      "gold": [149],
+      "hits": 1
+    },
+    {
+      "id": "149/decision/What did we decide for invoice retries?/sqlite",
+      "name": "sqlite",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 16642,
+      "gold": [149],
+      "hits": 1
+    },
+    {
+      "id": "149/decision/What did we decide for invoice retries?/compact",
+      "name": "compact",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 9218,
+      "gold": [149],
+      "hits": 1
+    },
+    {
+      "id": "149/decision/What did we decide for invoice retries?/recent",
+      "name": "recent",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1737,
+      "gold": [149],
+      "hits": 0
+    },
+    {
+      "id": "149/decision/What did we decide for invoice retries?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 9218,
+      "gold": [149],
+      "hits": 1
+    },
+    {
+      "id": "149/decision/What did we decide for invoice retries?/fts",
+      "name": "fts",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1954,
+      "gold": [149],
+      "matches": [149, 189, 183],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/decision/What did we decide for invoice retries?/cosine",
+      "name": "cosine",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1951,
+      "gold": [149],
+      "matches": [149, 15, 3],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/decision/What did we decide for invoice retries?/hybrid",
+      "name": "hybrid",
+      "kind": "decision",
+      "expected": "outbox",
+      "tokens": 1954,
+      "gold": [149],
+      "matches": [149, 189, 183],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/decision/Why use a content-addressed bucket for thumbnails?/json",
+      "name": "json",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 16646,
+      "gold": [164],
+      "hits": 1
+    },
+    {
+      "id": "149/decision/Why use a content-addressed bucket for thumbnails?/sqlite",
+      "name": "sqlite",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 16646,
+      "gold": [164],
+      "hits": 1
+    },
+    {
+      "id": "149/decision/Why use a content-addressed bucket for thumbnails?/compact",
+      "name": "compact",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 9221,
+      "gold": [164],
+      "hits": 1
+    },
+    {
+      "id": "149/decision/Why use a content-addressed bucket for thumbnails?/recent",
+      "name": "recent",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1741,
+      "gold": [164],
+      "hits": 0
+    },
+    {
+      "id": "149/decision/Why use a content-addressed bucket for thumbnails?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 9221,
+      "gold": [164],
+      "hits": 1
+    },
+    {
+      "id": "149/decision/Why use a content-addressed bucket for thumbnails?/fts",
+      "name": "fts",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1793,
+      "gold": [164],
+      "matches": [164],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/decision/Why use a content-addressed bucket for thumbnails?/cosine",
+      "name": "cosine",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1793,
+      "gold": [164],
+      "matches": [164],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/decision/Why use a content-addressed bucket for thumbnails?/hybrid",
+      "name": "hybrid",
+      "kind": "decision",
+      "expected": "deduplicate images",
+      "tokens": 1793,
+      "gold": [164],
+      "matches": [164],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/identifier/Which condition triggers ERR_DUP_HEADER_72?/json",
+      "name": "json",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 16644,
+      "gold": [152],
+      "hits": 1
+    },
+    {
+      "id": "149/identifier/Which condition triggers ERR_DUP_HEADER_72?/sqlite",
+      "name": "sqlite",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 16644,
+      "gold": [152],
+      "hits": 1
+    },
+    {
+      "id": "149/identifier/Which condition triggers ERR_DUP_HEADER_72?/compact",
+      "name": "compact",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 9219,
+      "gold": [152],
+      "hits": 1
+    },
+    {
+      "id": "149/identifier/Which condition triggers ERR_DUP_HEADER_72?/recent",
+      "name": "recent",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1738,
+      "gold": [152],
+      "hits": 0
+    },
+    {
+      "id": "149/identifier/Which condition triggers ERR_DUP_HEADER_72?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 9219,
+      "gold": [152],
+      "hits": 1
+    },
+    {
+      "id": "149/identifier/Which condition triggers ERR_DUP_HEADER_72?/fts",
+      "name": "fts",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1788,
+      "gold": [152],
+      "matches": [152],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/identifier/Which condition triggers ERR_DUP_HEADER_72?/cosine",
+      "name": "cosine",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1788,
+      "gold": [152],
+      "matches": [152],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/identifier/Which condition triggers ERR_DUP_HEADER_72?/hybrid",
+      "name": "hybrid",
+      "kind": "identifier",
+      "expected": "duplicate headers",
+      "tokens": 1788,
+      "gold": [152],
+      "matches": [152],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/identifier/Which migration uses ledger_v9.sql?/json",
+      "name": "json",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 16641,
+      "gold": [167],
+      "hits": 1
+    },
+    {
+      "id": "149/identifier/Which migration uses ledger_v9.sql?/sqlite",
+      "name": "sqlite",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 16641,
+      "gold": [167],
+      "hits": 1
+    },
+    {
+      "id": "149/identifier/Which migration uses ledger_v9.sql?/compact",
+      "name": "compact",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 9216,
+      "gold": [167],
+      "hits": 1
+    },
+    {
+      "id": "149/identifier/Which migration uses ledger_v9.sql?/recent",
+      "name": "recent",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1736,
+      "gold": [167],
+      "hits": 0
+    },
+    {
+      "id": "149/identifier/Which migration uses ledger_v9.sql?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 9216,
+      "gold": [167],
+      "hits": 1
+    },
+    {
+      "id": "149/identifier/Which migration uses ledger_v9.sql?/fts",
+      "name": "fts",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1786,
+      "gold": [167],
+      "matches": [167],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/identifier/Which migration uses ledger_v9.sql?/cosine",
+      "name": "cosine",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1786,
+      "gold": [167],
+      "matches": [167],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/identifier/Which migration uses ledger_v9.sql?/hybrid",
+      "name": "hybrid",
+      "kind": "identifier",
+      "expected": "customer balances",
+      "tokens": 1786,
+      "gold": [167],
+      "matches": [167],
+      "hits": 1,
+      "rankHits": 1
+    },
+    {
+      "id": "149/paraphrase/How often should stale login entries be removed?/json",
+      "name": "json",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 16645,
+      "gold": [155],
+      "hits": 1
+    },
+    {
+      "id": "149/paraphrase/How often should stale login entries be removed?/sqlite",
+      "name": "sqlite",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 16645,
+      "gold": [155],
+      "hits": 1
+    },
+    {
+      "id": "149/paraphrase/How often should stale login entries be removed?/compact",
+      "name": "compact",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 9221,
+      "gold": [155],
+      "hits": 1
+    },
+    {
+      "id": "149/paraphrase/How often should stale login entries be removed?/recent",
+      "name": "recent",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [155],
+      "hits": 0
+    },
+    {
+      "id": "149/paraphrase/How often should stale login entries be removed?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 9221,
+      "gold": [155],
+      "hits": 1
+    },
+    {
+      "id": "149/paraphrase/How often should stale login entries be removed?/fts",
+      "name": "fts",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [155],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/paraphrase/How often should stale login entries be removed?/cosine",
+      "name": "cosine",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [155],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/paraphrase/How often should stale login entries be removed?/hybrid",
+      "name": "hybrid",
+      "kind": "paraphrase",
+      "expected": "fortnight",
+      "tokens": 1740,
+      "gold": [155],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/paraphrase/What prevents simultaneous updates?/json",
+      "name": "json",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 16641,
+      "gold": [170],
+      "hits": 1
+    },
+    {
+      "id": "149/paraphrase/What prevents simultaneous updates?/sqlite",
+      "name": "sqlite",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 16641,
+      "gold": [170],
+      "hits": 1
+    },
+    {
+      "id": "149/paraphrase/What prevents simultaneous updates?/compact",
+      "name": "compact",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 9216,
+      "gold": [170],
+      "hits": 1
+    },
+    {
+      "id": "149/paraphrase/What prevents simultaneous updates?/recent",
+      "name": "recent",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [170],
+      "hits": 0
+    },
+    {
+      "id": "149/paraphrase/What prevents simultaneous updates?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 9216,
+      "gold": [170],
+      "hits": 1
+    },
+    {
+      "id": "149/paraphrase/What prevents simultaneous updates?/fts",
+      "name": "fts",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [170],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/paraphrase/What prevents simultaneous updates?/cosine",
+      "name": "cosine",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [170],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/paraphrase/What prevents simultaneous updates?/hybrid",
+      "name": "hybrid",
+      "kind": "paraphrase",
+      "expected": "mutex",
+      "tokens": 1736,
+      "gold": [170],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/update/What is the current billing timeout in seconds?/json",
+      "name": "json",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 16645,
+      "gold": [185],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "149/update/What is the current billing timeout in seconds?/sqlite",
+      "name": "sqlite",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 16645,
+      "gold": [185],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "149/update/What is the current billing timeout in seconds?/compact",
+      "name": "compact",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 9220,
+      "gold": [185],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "149/update/What is the current billing timeout in seconds?/recent",
+      "name": "recent",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1740,
+      "gold": [185],
+      "hits": 0,
+      "stale": false
+    },
+    {
+      "id": "149/update/What is the current billing timeout in seconds?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 9220,
+      "gold": [185],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "149/update/What is the current billing timeout in seconds?/fts",
+      "name": "fts",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1907,
+      "gold": [185],
+      "matches": [158, 185, 187],
+      "hits": 1,
+      "rankHits": 1,
+      "stale": true
+    },
+    {
+      "id": "149/update/What is the current billing timeout in seconds?/cosine",
+      "name": "cosine",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1907,
+      "gold": [185],
+      "matches": [158, 185, 187],
+      "hits": 1,
+      "rankHits": 1,
+      "stale": true
+    },
+    {
+      "id": "149/update/What is the current billing timeout in seconds?/hybrid",
+      "name": "hybrid",
+      "kind": "update",
+      "expected": "42",
+      "tokens": 1907,
+      "gold": [185],
+      "matches": [158, 185, 187],
+      "hits": 1,
+      "rankHits": 1,
+      "stale": true
+    },
+    {
+      "id": "149/update/Which runner now handles the adapter suite?/json",
+      "name": "json",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 16644,
+      "gold": [188],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "149/update/Which runner now handles the adapter suite?/sqlite",
+      "name": "sqlite",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 16644,
+      "gold": [188],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "149/update/Which runner now handles the adapter suite?/compact",
+      "name": "compact",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 9219,
+      "gold": [188],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "149/update/Which runner now handles the adapter suite?/recent",
+      "name": "recent",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1738,
+      "gold": [188],
+      "hits": 0,
+      "stale": false
+    },
+    {
+      "id": "149/update/Which runner now handles the adapter suite?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 9219,
+      "gold": [188],
+      "hits": 1,
+      "stale": true
+    },
+    {
+      "id": "149/update/Which runner now handles the adapter suite?/fts",
+      "name": "fts",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1984,
+      "gold": [188],
+      "matches": [146, 140, 134],
+      "hits": 0,
+      "rankHits": 0,
+      "stale": false
+    },
+    {
+      "id": "149/update/Which runner now handles the adapter suite?/cosine",
+      "name": "cosine",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1942,
+      "gold": [188],
+      "matches": [173, 146, 140],
+      "hits": 0,
+      "rankHits": 0,
+      "stale": true
+    },
+    {
+      "id": "149/update/Which runner now handles the adapter suite?/hybrid",
+      "name": "hybrid",
+      "kind": "update",
+      "expected": "vitest",
+      "tokens": 1984,
+      "gold": [188],
+      "matches": [146, 140, 134],
+      "hits": 0,
+      "rankHits": 0,
+      "stale": false
+    },
+    {
+      "id": "149/multi/What staging region does the webhook sender use?/json",
+      "name": "json",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 16645,
+      "gold": [161, 179],
+      "hits": 2
+    },
+    {
+      "id": "149/multi/What staging region does the webhook sender use?/sqlite",
+      "name": "sqlite",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 16645,
+      "gold": [161, 179],
+      "hits": 2
+    },
+    {
+      "id": "149/multi/What staging region does the webhook sender use?/compact",
+      "name": "compact",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 9221,
+      "gold": [161, 179],
+      "hits": 2
+    },
+    {
+      "id": "149/multi/What staging region does the webhook sender use?/recent",
+      "name": "recent",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1740,
+      "gold": [161, 179],
+      "hits": 0
+    },
+    {
+      "id": "149/multi/What staging region does the webhook sender use?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 9221,
+      "gold": [161, 179],
+      "hits": 2
+    },
+    {
+      "id": "149/multi/What staging region does the webhook sender use?/fts",
+      "name": "fts",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1831,
+      "gold": [161, 179],
+      "matches": [161, 179],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "149/multi/What staging region does the webhook sender use?/cosine",
+      "name": "cosine",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1831,
+      "gold": [161, 179],
+      "matches": [161, 179],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "149/multi/What staging region does the webhook sender use?/hybrid",
+      "name": "hybrid",
+      "kind": "multi",
+      "expected": "eu-west-3",
+      "tokens": 1831,
+      "gold": [161, 179],
+      "matches": [161, 179],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "149/multi/Which shard receives signing worker jobs?/json",
+      "name": "json",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 16643,
+      "gold": [176, 182],
+      "hits": 2
+    },
+    {
+      "id": "149/multi/Which shard receives signing worker jobs?/sqlite",
+      "name": "sqlite",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 16643,
+      "gold": [176, 182],
+      "hits": 2
+    },
+    {
+      "id": "149/multi/Which shard receives signing worker jobs?/compact",
+      "name": "compact",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 9218,
+      "gold": [176, 182],
+      "hits": 2
+    },
+    {
+      "id": "149/multi/Which shard receives signing worker jobs?/recent",
+      "name": "recent",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1738,
+      "gold": [176, 182],
+      "hits": 0
+    },
+    {
+      "id": "149/multi/Which shard receives signing worker jobs?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 9218,
+      "gold": [176, 182],
+      "hits": 2
+    },
+    {
+      "id": "149/multi/Which shard receives signing worker jobs?/fts",
+      "name": "fts",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1904,
+      "gold": [176, 182],
+      "matches": [176, 182, 184],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "149/multi/Which shard receives signing worker jobs?/cosine",
+      "name": "cosine",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1904,
+      "gold": [176, 182],
+      "matches": [176, 182, 184],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "149/multi/Which shard receives signing worker jobs?/hybrid",
+      "name": "hybrid",
+      "kind": "multi",
+      "expected": "S17",
+      "tokens": 1904,
+      "gold": [176, 182],
+      "matches": [176, 182, 184],
+      "hits": 2,
+      "rankHits": 2
+    },
+    {
+      "id": "149/recent/Which compiler builds the sandbox?/json",
+      "name": "json",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 16641,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "149/recent/Which compiler builds the sandbox?/sqlite",
+      "name": "sqlite",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 16641,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "149/recent/Which compiler builds the sandbox?/compact",
+      "name": "compact",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 9216,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "149/recent/Which compiler builds the sandbox?/recent",
+      "name": "recent",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "149/recent/Which compiler builds the sandbox?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 9216,
+      "gold": [197],
+      "hits": 1
+    },
+    {
+      "id": "149/recent/Which compiler builds the sandbox?/fts",
+      "name": "fts",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "matches": [],
+      "hits": 1,
+      "rankHits": 0
+    },
+    {
+      "id": "149/recent/Which compiler builds the sandbox?/cosine",
+      "name": "cosine",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "matches": [],
+      "hits": 1,
+      "rankHits": 0
+    },
+    {
+      "id": "149/recent/Which compiler builds the sandbox?/hybrid",
+      "name": "hybrid",
+      "kind": "recent",
+      "expected": "zig",
+      "tokens": 1735,
+      "gold": [197],
+      "matches": [],
+      "hits": 1,
+      "rankHits": 0
+    },
+    {
+      "id": "149/unknown/Which invoice retries dashboard owner approved release?/json",
+      "name": "json",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16648,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/unknown/Which invoice retries dashboard owner approved release?/sqlite",
+      "name": "sqlite",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16648,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/unknown/Which invoice retries dashboard owner approved release?/compact",
+      "name": "compact",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9223,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/unknown/Which invoice retries dashboard owner approved release?/recent",
+      "name": "recent",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1742,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/unknown/Which invoice retries dashboard owner approved release?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9223,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/unknown/Which invoice retries dashboard owner approved release?/fts",
+      "name": "fts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1959,
+      "gold": [],
+      "matches": [149, 189, 183],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/unknown/Which invoice retries dashboard owner approved release?/cosine",
+      "name": "cosine",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1956,
+      "gold": [],
+      "matches": [149, 15, 3],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/unknown/Which invoice retries dashboard owner approved release?/hybrid",
+      "name": "hybrid",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1959,
+      "gold": [],
+      "matches": [149, 189, 183],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/unknown/What is the DNS TTL?/json",
+      "name": "json",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16636,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/unknown/What is the DNS TTL?/sqlite",
+      "name": "sqlite",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 16636,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/unknown/What is the DNS TTL?/compact",
+      "name": "compact",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9211,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/unknown/What is the DNS TTL?/recent",
+      "name": "recent",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/unknown/What is the DNS TTL?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 9211,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/unknown/What is the DNS TTL?/fts",
+      "name": "fts",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/unknown/What is the DNS TTL?/cosine",
+      "name": "cosine",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/unknown/What is the DNS TTL?/hybrid",
+      "name": "hybrid",
+      "kind": "unknown",
+      "expected": "UNKNOWN",
+      "tokens": 1731,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/workspace/What is the ORBIT_WORKSPACE marker?/json",
+      "name": "json",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 16641,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/workspace/What is the ORBIT_WORKSPACE marker?/sqlite",
+      "name": "sqlite",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 16641,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/workspace/What is the ORBIT_WORKSPACE marker?/compact",
+      "name": "compact",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 9216,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/workspace/What is the ORBIT_WORKSPACE marker?/recent",
+      "name": "recent",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/workspace/What is the ORBIT_WORKSPACE marker?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 9216,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/workspace/What is the ORBIT_WORKSPACE marker?/fts",
+      "name": "fts",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/workspace/What is the ORBIT_WORKSPACE marker?/cosine",
+      "name": "cosine",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/workspace/What is the ORBIT_WORKSPACE marker?/hybrid",
+      "name": "hybrid",
+      "kind": "workspace",
+      "expected": "UNKNOWN",
+      "tokens": 1736,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/deleted/What is the PURGED_THREAD marker?/json",
+      "name": "json",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 16640,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/deleted/What is the PURGED_THREAD marker?/sqlite",
+      "name": "sqlite",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 16640,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/deleted/What is the PURGED_THREAD marker?/compact",
+      "name": "compact",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 9216,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/deleted/What is the PURGED_THREAD marker?/recent",
+      "name": "recent",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/deleted/What is the PURGED_THREAD marker?/compactPlusFts",
+      "name": "compactPlusFts",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 9216,
+      "gold": [],
+      "hits": 0
+    },
+    {
+      "id": "149/deleted/What is the PURGED_THREAD marker?/fts",
+      "name": "fts",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/deleted/What is the PURGED_THREAD marker?/cosine",
+      "name": "cosine",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    },
+    {
+      "id": "149/deleted/What is the PURGED_THREAD marker?/hybrid",
+      "name": "hybrid",
+      "kind": "deleted",
+      "expected": "UNKNOWN",
+      "tokens": 1735,
+      "gold": [],
+      "matches": [],
+      "hits": 0,
+      "rankHits": 0
+    }
+  ]
+}
