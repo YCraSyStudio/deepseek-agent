@@ -1,3 +1,4 @@
+import type { GoalRun } from "@/application/chat/GoalRun";
 import type { AutomaticCaptureObservation } from "@/infrastructure/capture/AutomaticCaptureSession";
 import type { AnalyzeImagesRequest, ToolHandlerContext } from "@/application/tools/Types";
 import type {
@@ -64,6 +65,7 @@ export interface StoredExecution {
 }
 
 export interface ToolCallRunOptions {
+  goal?: GoalRun;
   messages: ChatMessage[];
   tools: ToolDefinition[];
   providerConfig: AppConfig;
@@ -110,6 +112,7 @@ export interface ToolCallRunResult {
 }
 
 export interface ToolExecutionContext {
+  checkAccess?: () => Promise<PermissionSnapshot>;
   toolExecutor: ToolExecutor;
   eventSink: GenerationEventSink<Record<string, unknown>>;
   executedToolCalls: Map<string, StoredExecution>;

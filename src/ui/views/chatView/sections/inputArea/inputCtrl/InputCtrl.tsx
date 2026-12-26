@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { parseGoal } from "@/contracts/Goal";
 import { WEBVIEW_INPUT_LIMITS, type ImageAttachment, type ReferencedFile } from "@/contracts";
 import "./InputCtrl.css";
 import type { PendingImagePreview } from "../../../model/ClipboardUploads";
@@ -39,6 +40,7 @@ type Props = {
   conversationId?: string;
   workspaceRevision?: string;
   activeGenerationId?: string;
+  activeGoal?: { objective: string; command: string };
   onSend?: (text: string, clientRequestId: string, images?: ImageAttachment[]) => void;
   footer?: React.ReactNode | ((suggestions: ChatSuggestionControls) => React.ReactNode);
 };
@@ -65,6 +67,7 @@ const InputCtrl = forwardRef<HTMLTextAreaElement, Props>(
       conversationId,
       workspaceRevision,
       activeGenerationId,
+      activeGoal,
       onSend,
       footer,
     },
@@ -366,6 +369,29 @@ const InputCtrl = forwardRef<HTMLTextAreaElement, Props>(
 
     return (
       <div className="inputComposer">
+        {activeGoal ? (
+          <div className="goalStatus">
+            <div role="status" title={activeGoal.objective + "\n" + activeGoal.command}>
+              <strong>Goal · {activeGoal.objective}</strong>
+              <code>{activeGoal.command}</code>
+            </div>
+            {hasTextContent && (
+              <button
+                type="button"
+                className="goalStop"
+                onClick={handleCancel}
+                aria-label={t("chat.stopGeneration")}
+                data-tooltip={t("chat.stopGeneration")}
+              >
+                <span className="codicon codicon-debug-stop" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        ) : parseGoal(input) === null ? (
+          <div className="goalStatus" role="status">
+            {t("chat.goalExample")}
+          </div>
+        ) : null}
         {imageAttachments.length + pendingImages.length > 0 ? (
           <div className="composerImageAttachments">
             {pendingImages.map((image) => (

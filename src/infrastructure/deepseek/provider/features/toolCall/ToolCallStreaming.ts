@@ -44,6 +44,9 @@ async function streamToolCallRoundAttempt(
     cycleOptions.strictToolCallsEnabled === true &&
     (cycleOptions.isStrictToolCallsEnabled?.() ?? true);
   const effectiveMessages = conciseRecovery ? withConciseRecoveryInstruction(messages) : messages;
+  if (conciseRecovery) {
+    cycleOptions.validateRequestBudget?.(effectiveMessages, tools);
+  }
   const effectiveCycleOptions = conciseRecovery
     ? { ...cycleOptions, thinkingMode: false, reasoningEffort: undefined }
     : cycleOptions;

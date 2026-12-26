@@ -1,3 +1,5 @@
+import { GoalRun } from "@/application/chat/GoalRun";
+import { parseGoal } from "@/contracts/Goal";
 import { createNativeCaptureImages } from "@/infrastructure/deepseek/provider/NativeCaptureImages";
 import { readReusableInstruction } from "@/vscode/configuration/ReusableInstructions";
 import { createAutomaticCaptureSession } from "@/infrastructure/capture/AutomaticCaptureSession";
@@ -282,6 +284,35 @@ export class GenerationExecutor {
     let visionAnalyzer: ReturnType<typeof createDelegatedVisionAnalyzer>;
     let nativeCaptureImages: ReturnType<typeof createNativeCaptureImages>;
     try {
+      const tools = selectGenerationTools(toolRegistry, {
+        files: workspaceSnapshot.binding.capabilities.files,
+        terminal: workspaceSnapshot.binding.capabilities.terminal,
+        webSearchEnabled: providerConfig.webSearchEnabled,
+        modelId: providerConfig.model,
+        betaFeaturesEnabled: providerConfig.betaFeaturesEnabled,
+      });
+      const goal = parseGoal(payload.text);
+      if (goal === null) {
+        throw new Error("Use /goal <objective> :: <verification command> on one line.");
+      }
+      if (
+        goal &&
+        (!initialPermissionSnapshot.workspaceTrusted ||
+          !tools.some((tool) => tool.function.name === "run_terminal_command"))
+      ) {
+        const content = "Goal paused · Verification requires a terminal in a trusted workspace.";
+        stream.chunk(content);
+        await this.resultStore.save({
+          content,
+          timeline: stream.getTimeline(),
+          generationId,
+          model: providerConfig.model,
+          state: runState,
+          status: "interrupted",
+        });
+        stream.done({ status: "interrupted" });
+        return;
+      }
       if (workspaceTracking.notice) {
         await runState.updateMessageContext(
           userMessage.id,
@@ -318,13 +349,6 @@ export class GenerationExecutor {
         const screenshots = new ScreenshotStore(task.conversationId);
         nativeCaptureImages = createNativeCaptureImages({ config: providerConfig, screenshots });
       }
-      const tools = selectGenerationTools(toolRegistry, {
-        files: workspaceSnapshot.binding.capabilities.files,
-        terminal: workspaceSnapshot.binding.capabilities.terminal,
-        webSearchEnabled: providerConfig.webSearchEnabled,
-        modelId: providerConfig.model,
-        betaFeaturesEnabled: providerConfig.betaFeaturesEnabled,
-      });
       appendToolAvailabilityContext(
         messages,
         initialPermissionSnapshot.permissionMode,
@@ -386,6 +410,9 @@ export class GenerationExecutor {
           },
         });
         const result = await session.run({
+          goal: goal
+            ? new GoalRun(goal.command, providerConfig.maxTokens, usageAggregate)
+            : undefined,
           messages,
           tools,
           providerConfig,

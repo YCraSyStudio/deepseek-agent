@@ -37,6 +37,7 @@ export const chat = {
     listingPath: "正在列出：{path}",
     fileChanged: "文件已更改",
     chatMessage: "聊天消息",
+    goalExample: "示例：/goal 修复编译错误 :: npm run build",
     stopGeneration: "停止生成",
     runningTasks: "运行中的任务",
     stopRunningTask: "停止{name}",

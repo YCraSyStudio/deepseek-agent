@@ -175,6 +175,33 @@ suite("mounted extension UI characterization", () => {
     return sent;
   }
 
+  test("Goal stays visible and stoppable even while drafting another message", async () => {
+    const sent = await startTurn("/goal Fix compilation :: npm run build");
+    assert.equal(sent.text, "/goal Fix compilation :: npm run build");
+    assert.match(h.query(".goalStatus strong").textContent!, /Fix compilation/);
+    assert.equal(h.query(".goalStatus code").textContent, "npm run build");
+    await h.input("textarea", "Another question");
+    await h.click(".goalStop");
+    const stop = h.last("cancelGeneration");
+    assert.equal(stop.conversationId, "chat-1");
+    assert.equal(stop.generationId, "turn-1");
+    await h.message({
+      type: "streamDone",
+      conversationId: "chat-1",
+      generationId: "turn-1",
+      status: "cancelled",
+    });
+    assert.equal(h.container.querySelector(".goalStatus"), null);
+    assert.equal(h.query<HTMLTextAreaElement>("textarea").value, "Another question");
+  });
+
+  test("Goal shows the required check syntax in the composer", async () => {
+    await readyToSend("/goal Fix compilation");
+    assert.match(h.query(".goalStatus").textContent!, /:: npm run build/);
+    await h.input("textarea", "Tell me about /goal");
+    assert.equal(h.container.querySelector(".goalStatus"), null);
+  });
+
   test("submits the composed message and displays its streamed answer exactly once", async () => {
     const sent = await startTurn();
     assert.equal(sent.text, "Explain the file");

@@ -387,6 +387,12 @@ class DeepSeekTransport {
   private originalFetch?: typeof fetch;
   private installed = false;
   private toolCallSequence = 0;
+  private readonly reviews: string[] = [];
+
+  reviewProgress(decision: "continue" | "blocked", reason: string, nextAction = ""): this {
+    this.reviews.push(JSON.stringify({ decision, confidence: "high", reason, nextAction }));
+    return this;
+  }
 
   install(): this {
     if (this.installed) {
@@ -402,7 +408,7 @@ class DeepSeekTransport {
         typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
       this.requests.push(body);
       if (body.stream !== true) {
-        return jsonResponse(body.model, REVIEW_DECISION);
+        return jsonResponse(body.model, this.reviews.shift() ?? REVIEW_DECISION);
       }
       const round = this.script.shift();
       if (!round) {

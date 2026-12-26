@@ -22,6 +22,15 @@ export const userManual: PageContent = {
       ],
     },
     {
+      title: "Modo Goal",
+      items: [
+        "Envía una sola línea, por ejemplo /goal Corrige la compilación :: npm run build, en un espacio de trabajo de confianza. El objetivo y la comprobación quedan visibles mientras se ejecuta. Elige un comando de confianza que compruebe todo el objetivo y devuelva cero solo al conseguirlo.",
+        "Goal usa los resultados nuevos de las herramientas y una revisión del progreso para decidir si inicia otro turno. Cada petición puede consumir tokens. Siguen vigentes los permisos y límites habituales. Revisa cada solicitud de autorización, incluida la del comando de comprobación.",
+        "Solo se verifica el objetivo cuando el comando exacto termina correctamente en primer plano en el directorio predeterminado del proyecto. Comprueba que se hayan conservado las pruebas y los scripts de compilación. El resultado solo acredita lo que mide el comando.",
+        "Puedes detener la generación incluso entre turnos o con un borrador abierto. Los cambios ya aplicados se conservan. Si falta información, deniegas un permiso, se estanca el avance o se agota el presupuesto, revisa el último resultado. Envía otro /goal para volver a empezar. Un mensaje normal mantiene el chat en modo ordinario.",
+      ],
+    },
+    {
       title: "Imágenes y visión",
       items: [
         "analyze_images solo está disponible con DeepSeek V4 Pro, que delega el análisis visual a Flash. Flash no tiene acceso a esa herramienta y lee directamente las imágenes incluidas en su contexto visual. Un identificador de captura local no aporta por sí mismo la imagen; las nuevas capturas locales aún no se insertan automáticamente en el contexto de Flash.",

@@ -4,6 +4,7 @@ import "./EditorFeatures.test";
 import "./TerminalLifecycle.test";
 import "./ChatFlow.test";
 import "./ToolFlow.test";
+import { registerGoalFlowTests } from "./support/GoalFlow";
 import "./HistoryFlow.test";
 import { createHash, randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
@@ -32,6 +33,8 @@ import { HistoryManager } from "@/vscode/storage/HistoryManager";
 import { VsCodeSettingsRepository } from "@/vscode/storage/RepositoryAdapters";
 import { fitGenerationRequestContext } from "@/vscode/webviews/handlers/chat/generation/GenerationContext";
 import type { GenerationRunRecord } from "@/vscode/webviews/handlers/chat/generation/GenerationRun";
+
+suite("Goal flow", registerGoalFlowTests);
 
 const settingsRepository = new VsCodeSettingsRepository();
 

@@ -1,3 +1,4 @@
+import { parseGoal } from "@/contracts/Goal";
 import { useChatClipboard } from "./hooks/UseChatClipboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./ChatView.css";
@@ -745,6 +746,12 @@ function ChatView({
     },
   });
 
+  const activeRequest =
+    isProcessing && activeGenerationId
+      ? messages.find(
+          (message) => message.role === "user" && message.generationId === activeGenerationId,
+        )
+      : undefined;
   return (
     <div className="chatView" {...clipboard}>
       {workspaceMismatch ? (
@@ -878,6 +885,7 @@ function ChatView({
           conversationId={conversationId}
           workspaceRevision={workspaceContext?.binding.revision}
           activeGenerationId={activeGenerationId}
+          activeGoal={activeRequest ? (parseGoal(activeRequest.content) ?? undefined) : undefined}
           onSend={handleSend}
           footer={(suggestions) => (
             <InputFooter

@@ -348,13 +348,17 @@ suite("native tool-call streaming", () => {
         baseUrl: "https://api.deepseek.com",
         cycleOptions: {
           budgetManager,
+          validateRequestBudget: (messages) => {
+            assert.match(String(messages[0].content), /<concise_recovery>/);
+            events.push("reserved");
+          },
           onRecoveryStarted: async () => {
             events.push("notified");
           },
         },
       });
       assert.strictEqual(attempts, 2);
-      assert.deepStrictEqual(events, ["recorded", "notified"]);
+      assert.deepStrictEqual(events, ["recorded", "notified", "reserved"]);
       assert.match(
         String((bodies[1].messages as Array<{ content?: string }>)[0].content),
         /<concise_recovery>/,

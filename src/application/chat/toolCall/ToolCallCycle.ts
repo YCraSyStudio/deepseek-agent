@@ -1,3 +1,6 @@
+import type { GoalRun } from "../GoalRun";
+import { GoalPause } from "@/application/errors/GoalPause";
+import { throwIfAborted } from "@/shared/utils/Cancellation";
 import { createSystemMessage, ensureSingleSystemPrompt } from "@/contracts/deepseek/Chat";
 import type { ChatMessage } from "@/contracts";
 import { createToolResultMessage, validateToolCall } from "./ToolCallMessages";
@@ -18,9 +21,10 @@ const DEFAULT_PROGRESS_REVIEW_INTERVAL = 20;
 const DEFAULT_PROGRESS_REVIEW_FOLLOW_UP_INTERVAL = 5;
 
 export async function runToolCallCycle(
-  options: RunToolCallCycleOptions,
+  options: RunToolCallCycleOptions & { goal?: GoalRun },
 ): Promise<ToolCallCycleResult> {
   const {
+    goal,
     initialMessages,
     tools,
     model,
@@ -30,6 +34,7 @@ export async function runToolCallCycle(
   } = options;
 
   let messages = ensureSingleSystemPrompt(initialMessages, createSystemMessage);
+  goal?.guide(messages);
   const transcript: ChatMessage[] = [];
   let toolCallsExecuted = 0;
   let completionRecoveryUsed = false;
@@ -39,12 +44,11 @@ export async function runToolCallCycle(
   const seenProviderToolCallIds = new Set<string>();
 
   for (let round = 0; ; round++) {
-    if (cycleOptions.signal?.aborted) {
-      throw createAbortError();
-    }
+    throwIfAborted(cycleOptions.signal, "Tool call cycle aborted");
 
     const reasoningTools = (await cycleOptions.getToolsForRound?.("reasoning", round + 1)) ?? tools;
     messages = await prepareRequestContext(messages, reasoningTools, round + 1, cycleOptions);
+    throwIfAborted(cycleOptions.signal);
     cycleOptions.validateRequestBudget?.(messages, reasoningTools);
     cycleOptions.budgetManager?.resetOutput();
     const shouldStream = cycleOptions.streamFinalResponse === true;
@@ -67,6 +71,7 @@ export async function runToolCallCycle(
       });
     }
     cycleOptions.onPhaseChange?.("generation");
+    throwIfAborted(cycleOptions.signal);
     const message = response.choices[0].message;
     const finishReason = response.choices[0].finish_reason;
     if (message.tool_calls?.length && finishReason !== "tool_calls") {
@@ -77,6 +82,26 @@ export async function runToolCallCycle(
       );
     }
     if (!message.tool_calls || message.tool_calls.length === 0) {
+      if (goal) {
+        if (finishReason !== "stop") {
+          throw new GoalPause("Provider stopped before verification: " + String(finishReason));
+        }
+        messages.push(message);
+        transcript.push(structuredClone(message));
+        cycleOptions.onTranscriptUpdate?.(structuredClone(transcript), "incomplete");
+        const guidance = await goal.continueTurn(
+          {
+            messages: structuredClone(messages),
+            completedRounds: round + 1,
+            toolCallsExecuted,
+            reviewsCompleted: progressReviewsCompleted,
+          },
+          cycleOptions,
+        );
+        progressReviewsCompleted++;
+        messages.push(guidance);
+        continue;
+      }
       if (finishReason === "stop" && cycleOptions.reviewCompletion) {
         const decision = await cycleOptions.reviewCompletion({
           messages: structuredClone(messages),
@@ -112,14 +137,23 @@ export async function runToolCallCycle(
       seenProviderToolCallIds.add(toolCall.id);
     }
     assertValidToolArguments(message);
+    goal?.checkBatch(message.tool_calls);
     const toolRoundTools =
       (await cycleOptions.getToolsForRound?.("tools", round + 1)) ?? reasoningTools;
     const availableTools = new Map(toolRoundTools.map((tool) => [tool.function.name, tool]));
-    const executableToolCalls = message.tool_calls.filter(
-      (toolCall) =>
-        validateToolCall(toolCall, availableTools).valid &&
-        executedSignatures.get(createToolSignature(toolCall)) !== mutationEpoch,
-    );
+    // A check repeated after an edit in this batch needs its own approval.
+    let mayMutate = false;
+    const executableToolCalls = message.tool_calls.filter((call) => {
+      if (!validateToolCall(call, availableTools).valid) {
+        return false;
+      }
+      const executable =
+        mayMutate || executedSignatures.get(createToolSignature(call)) !== mutationEpoch;
+      if (goal && executable && invalidatesPriorToolSignatures(call)) {
+        mayMutate = true;
+      }
+      return executable;
+    });
     if (executableToolCalls.length > 0) {
       await cycleOptions.onRoundStart?.(round + 1, executableToolCalls);
     }
@@ -128,9 +162,7 @@ export async function runToolCallCycle(
     cycleOptions.onTranscriptUpdate?.(structuredClone(transcript), "incomplete");
 
     for (const toolCall of message.tool_calls) {
-      if (cycleOptions.signal?.aborted) {
-        throw createAbortError();
-      }
+      throwIfAborted(cycleOptions.signal, "Tool call cycle aborted");
 
       const validation = validateToolCall(toolCall, availableTools);
       if (!validation.valid) {
@@ -147,6 +179,9 @@ export async function runToolCallCycle(
 
       const signature = createToolSignature(toolCall);
       if (executedSignatures.get(signature) === mutationEpoch) {
+        if (goal && executableToolCalls.includes(toolCall)) {
+          throw new GoalPause("Duplicate operation in the same batch. Review the last result.");
+        }
         const duplicateResult = createToolResultMessage(
           toolCall.id,
           toolCall.function.name,
@@ -181,6 +216,16 @@ export async function runToolCallCycle(
       cycleOptions.onTranscriptUpdate?.(structuredClone(transcript), "incomplete");
     }
 
+    if (goal?.verified) {
+      throwIfAborted(cycleOptions.signal);
+      const summary = goal.summary();
+      const finalMessage: ChatMessage = { role: "assistant", content: summary };
+      cycleOptions.onStreamChunk?.("\n\n" + summary);
+      transcript.push(finalMessage);
+      cycleOptions.onTranscriptUpdate?.(structuredClone(transcript), "complete");
+      return { finalMessage, rounds: round + 1, toolCallsExecuted, response, transcript };
+    }
+    goal?.endRound();
     const additionalMessages = await cycleOptions.afterToolRound?.(round + 1);
     if (additionalMessages?.length) {
       messages.push(...additionalMessages);
@@ -204,6 +249,9 @@ export async function runToolCallCycle(
       });
       progressReviewsCompleted++;
 
+      if (goal && review.decision === "blocked") {
+        throw new GoalPause(review.reason);
+      }
       if (review.decision !== "unknown") {
         messages.push(createProgressReviewCheckpointMessage(review, completedRounds));
       }
@@ -323,10 +371,4 @@ function stableStringify(value: unknown): string {
       .join(",")}}`;
   }
   return JSON.stringify(value);
-}
-
-function createAbortError(): Error {
-  const error = new Error("Tool call cycle aborted");
-  error.name = "AbortError";
-  return error;
 }

@@ -75,7 +75,11 @@ export class GenerationRunFinalizer {
     if (userCancelled) {
       await this.finalizeCancellation(record, stopReason);
     } else {
-      await this.finalizeCompletion(record, interrupted, stopReason);
+      await this.finalizeCompletion(
+        record,
+        interrupted || record.status === "interrupted",
+        stopReason,
+      );
     }
     this.dependencies.runs.delete(record.generationId);
   }

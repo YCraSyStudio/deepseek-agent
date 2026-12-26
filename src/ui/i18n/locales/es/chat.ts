@@ -40,6 +40,7 @@ export const chat = {
     listingPath: "listando: {path}",
     fileChanged: "Archivo modificado",
     chatMessage: "Mensaje de chat",
+    goalExample: "Ejemplo: /goal Corrige la compilación :: npm run build",
     stopGeneration: "Detener generación",
     runningTasks: "Tareas en ejecución",
     stopRunningTask: "Detener {name}",

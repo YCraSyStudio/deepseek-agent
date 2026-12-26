@@ -22,6 +22,15 @@ export const userManual: PageContent = {
       ],
     },
     {
+      title: "Goal mode",
+      items: [
+        "Send one line such as /goal Fix the build :: npm run build in a trusted workspace. The objective and check stay visible during the run. Choose a trusted command that tests the whole objective and exits with zero only on success.",
+        "Goal uses fresh tool results and a progress review to decide whether to start another turn. Each request can cost tokens. Usual tool permissions and limits still apply. Review each approval, including the verification command.",
+        "Only the exact foreground command run in the default workspace directory can verify the goal. Check that the agent preserved the tests and build scripts. A successful command only proves what the command checks.",
+        "Use Stop generation even between turns or with a draft open. Completed edits stay in place. If input is missing, permission is declined, progress stalls or the allowance is exhausted, inspect the last result. Send a new /goal request to restart. An ordinary reply stays in normal chat.",
+      ],
+    },
+    {
       title: "Images and vision",
       items: [
         "analyze_images is available only with DeepSeek V4 Pro, which delegates visual analysis to Flash. Flash has no access to that tool and reads images directly when they are included in its visual context. A local screenshot id alone does not provide image content; new local captures are not yet inserted automatically into Flash context.",

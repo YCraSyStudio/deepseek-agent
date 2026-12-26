@@ -136,6 +136,14 @@ suite("message admission boundaries", () => {
     });
   });
 
+  test("rejects incomplete Goal syntax before creating a conversation or queuing work", async () => {
+    await service.accept({ ...payload, text: "/goal build" });
+    assert.equal(posts[0].type, "requestRejected");
+    assert.match(String(posts[0].error), /verification command/);
+    assert.deepEqual(created, []);
+    assert.deepEqual(enqueued, []);
+  });
+
   test("rejects while shutting down or while a history transition needs a decision", async () => {
     options.shuttingDown = true;
     await service.accept(payload);

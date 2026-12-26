@@ -1,3 +1,4 @@
+import { GoalPause } from "@/application/errors/GoalPause";
 import { redactToolOutput } from "@/shared/security/ToolOutputRedaction";
 import type { CaptureScreenshotRequest } from "@/contracts/Capture";
 import { randomUUID } from "node:crypto";
@@ -39,6 +40,7 @@ export class ToolCallSession {
   private activePermissionSnapshot?: PermissionSnapshot;
   private currentRound = 0;
   private activeEventSink?: GenerationEventSink<Record<string, unknown>>;
+  private activeExecutions?: Map<string, StoredExecution>;
   private webTainted = false;
   private forceCompaction = false;
   constructor(private readonly toolExecutor: ToolExecutor) {}
@@ -50,6 +52,7 @@ export class ToolCallSession {
     this.forceCompaction = false;
     let streamedContent = "";
     const executedToolCalls = new Map<string, StoredExecution>();
+    this.activeExecutions = executedToolCalls;
     const mutationFailureGuard = new MutationFailureGuard();
     const stream = new StreamEventEmitter(options.eventSink);
 
@@ -132,6 +135,7 @@ export class ToolCallSession {
     let phase: "model" | "tool" | "generation" = "generation";
     try {
       const result = await runToolCallCycle({
+        goal: options.goal,
         initialMessages: options.messages,
         tools: options.tools,
         model: options.providerConfig.model,
@@ -142,13 +146,16 @@ export class ToolCallSession {
         ),
         executeToolCall: async (toolCall) => {
           const context = this.createExecutionContext(options, executedToolCalls);
-          if (toolCall.function.name === "compact_context") {
+          if (!options.goal && toolCall.function.name === "compact_context") {
             this.forceCompaction = true;
             return compactContextSignal(this.forceCompaction);
           }
           const blocked = mutationFailureGuard.getBlockReason(toolCall);
           if (blocked) {
             recordSyntheticToolError(toolCall, context, blocked);
+            if (options.goal) {
+              throw new GoalPause(blocked);
+            }
             return blocked;
           }
           // A preview may be stopped in the same provider batch as a UI edit.
@@ -159,7 +166,15 @@ export class ToolCallSession {
               await capturePendingUi();
             }
           }
+          await context.checkAccess?.();
           const result = await executeToolCall(toolCall, context);
+          options.signal?.throwIfAborted();
+          const status = executedToolCalls.get(toolCall.id)?.status;
+          if (toolCall.function.name === "compact_context" && status === "completed") {
+            this.forceCompaction = true;
+            return result;
+          }
+          options.goal?.observe(toolCall, result, status);
           mutationFailureGuard.record(toolCall, executedToolCalls.get(toolCall.id));
           return result;
         },
@@ -168,7 +183,7 @@ export class ToolCallSession {
             phase = value;
           },
           getToolsForRound: async () => {
-            const snapshot = await options.capturePermissionSnapshot();
+            const snapshot = await checkAccess(options);
             this.activePermissionSnapshot = snapshot;
             options.onPermissionSnapshot?.(snapshot);
             return options.isBetaFeaturesEnabled?.() === false
@@ -184,7 +199,7 @@ export class ToolCallSession {
           streamToolCallRounds: hasAutomaticPermissionMode(options),
           thinkingMode: options.providerConfig.thinkingMode,
           reasoningEffort: options.providerConfig.reasoningEffort,
-          maxTokens: options.providerConfig.maxTokens,
+          maxTokens: options.goal?.outputLimit ?? options.providerConfig.maxTokens,
           userId: options.providerConfig.userId,
           privacyMinimizeData: options.providerConfig.privacyMinimizeData,
           betaFeaturesEnabled: options.providerConfig.betaFeaturesEnabled,
@@ -207,15 +222,34 @@ export class ToolCallSession {
               onUsage: (usage) =>
                 options.onUsage?.("completion_review", usage, options.providerConfig.model),
             }),
-          reviewProgress: (context) =>
-            reviewProgress({
+          reviewProgress: async (context) => {
+            if (options.goal) {
+              await checkAccess(options);
+              options.goal.reserve(
+                options.budgetManager.assessRequest(context.messages, []).estimatedTokens,
+              );
+            }
+            return reviewProgress({
               ...context,
               providerConfig: options.providerConfig,
               signal: options.signal,
               onUsage: (usage) =>
                 options.onUsage?.("progress_review", usage, options.providerConfig.model),
-            }),
+            });
+          },
           onRoundStart: async (round, toolCalls) => {
+            if (options.goal) {
+              // Include the entire announced batch so an early pause closes even untouched calls.
+              for (const call of toolCalls) {
+                executedToolCalls.set(call.id, {
+                  toolCallId: call.id,
+                  toolName: call.function.name,
+                  arguments: redactToolOutput(call.function.arguments),
+                  status: "pending",
+                  round,
+                });
+              }
+            }
             stream.toolGroup(
               round,
               toolCalls.map((toolCall) => toolCall.id),
@@ -277,6 +311,7 @@ export class ToolCallSession {
           },
           validateRequestBudget: (messages, toolsForRound) => {
             const assessment = options.budgetManager.assessRequest(messages, toolsForRound);
+            options.goal?.reserve(assessment.estimatedTokens);
             if (assessment.status === "hard_limit") {
               options.budgetManager.assertRequestFitsContext(messages, toolsForRound);
             }
@@ -292,6 +327,9 @@ export class ToolCallSession {
         streamedContent,
       });
     } catch (err: unknown) {
+      if (err instanceof GoalPause && this.pendingToolCallCycle) {
+        cancelPendingToolCallCycle(this.pendingToolCallCycle);
+      }
       return handleToolCallRunError({
         err,
         phase,
@@ -304,6 +342,7 @@ export class ToolCallSession {
       this.pendingToolCallCycle = null;
       this.pendingDangerConfirmation = null;
       this.activeEventSink = undefined;
+      this.activeExecutions = undefined;
       this.activePermissionSnapshot = undefined;
       this.webTainted = false;
       this.forceCompaction = false;
@@ -314,31 +353,35 @@ export class ToolCallSession {
     if (this.pendingToolCallCycle) {
       for (const [toolCallId, toolCall] of this.pendingToolCallCycle.toolCalls) {
         if (!this.pendingToolCallCycle.resolved.has(toolCallId)) {
-          void this.activeEventSink?.publish({
-            type: "toolCallResult",
-            toolCallId,
-            toolName: toolCall.function.name,
-            result: "Cancelled with the active generation.",
-            isError: false,
-            status: "cancelled",
-          });
+          this.cancelConfirmation(toolCall);
         }
       }
       cancelPendingToolCallCycle(this.pendingToolCallCycle);
     }
     if (this.pendingDangerConfirmation) {
-      void this.activeEventSink?.publish({
-        type: "toolCallResult",
-        toolCallId: this.pendingDangerConfirmation.toolCall.id,
-        toolName: this.pendingDangerConfirmation.toolCall.function.name,
-        result: "Cancelled with the active generation.",
-        isError: false,
-        status: "cancelled",
-      });
+      this.cancelConfirmation(this.pendingDangerConfirmation.toolCall);
       this.pendingDangerConfirmation.resolve({ confirmed: false });
     }
     this.pendingToolCallCycle = null;
     this.pendingDangerConfirmation = null;
+  }
+
+  private cancelConfirmation(call: ToolCall): void {
+    const result = "Cancelled with the active generation.";
+    const execution = this.activeExecutions?.get(call.id);
+    if (execution) {
+      execution.status = "cancelled";
+      execution.requiresConfirmation = false;
+      execution.result = result;
+    }
+    void this.activeEventSink?.publish({
+      type: "toolCallResult",
+      toolCallId: call.id,
+      toolName: call.function.name,
+      result,
+      isError: false,
+      status: "cancelled",
+    });
   }
 
   handleUserAction(payload: ToolCallActionPayload): void {
@@ -405,6 +448,7 @@ export class ToolCallSession {
         this.webTainted = true;
       },
       isWorkspaceTrusted: options.isWorkspaceTrusted,
+      checkAccess: options.goal ? () => checkAccess(options) : undefined,
       getCurrentRound: () => this.currentRound,
       getPendingCycle: () => this.pendingToolCallCycle,
       requestDangerConfirmation: (
@@ -463,6 +507,20 @@ export class ToolCallSession {
       autoExecute: false,
     });
   }
+}
+
+async function checkAccess(options: ToolCallRunOptions): Promise<PermissionSnapshot> {
+  const snapshot = await options.capturePermissionSnapshot();
+  options.signal?.throwIfAborted();
+  if (
+    options.goal &&
+    (!snapshot.workspaceTrusted ||
+      !options.isWorkspaceTrusted() ||
+      snapshot.permissionMode !== options.permissionSnapshot.permissionMode)
+  ) {
+    throw new GoalPause("Workspace trust or permissions changed. Review access before restarting.");
+  }
+  return snapshot;
 }
 
 function hasAutomaticPermissionMode(options: ToolCallRunOptions): boolean {

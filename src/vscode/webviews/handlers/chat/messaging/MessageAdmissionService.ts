@@ -1,3 +1,4 @@
+import { parseGoal } from "@/contracts/Goal";
 import type * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
 import type { ReferencedFile, WorkspaceBinding, WorkspaceContextStatus } from "@/contracts";
@@ -35,6 +36,10 @@ export class MessageAdmissionService {
     }
     if (this.dependencies.hasHistoryTransition()) {
       this.reject(payload, "Finish the incognito-mode decision before sending another message.");
+      return;
+    }
+    if (parseGoal(payload.text) === null) {
+      this.reject(payload, "Use /goal <objective> :: <verification command> on one line.");
       return;
     }
     await this.dependencies.settings.waitForPendingWrites();

@@ -29,6 +29,18 @@ A DeepSeek-powered coding assistant for VS Code. Ask questions, explore your pro
 2. Open **Settings** and enter your DeepSeek API key.
 3. Choose a permission mode and send your first message.
 
+## Goal mode
+
+Send a one-line objective and a command that checks it in the default workspace directory.
+
+```text
+/goal Fix the build :: npm run build
+```
+
+Choose a trusted check that exits with zero only when your goal is met. Goal keeps the objective visible, uses tool results to plan further turns and waits for the usual approvals. Only a successful foreground run of the exact command can verify the goal. Additional requests and progress reviews can incur charges.
+
+Use **Stop generation** to cancel work, including a pending continuation. Completed changes stay in your workspace. If Goal pauses, inspect the reason and send a new `/goal` message when ready. Ordinary replies stay in normal chat.
+
 ## Documentation
 
 - [User guide](https://ycrasystudio.github.io/deepseek-agent/en/user-manual/)

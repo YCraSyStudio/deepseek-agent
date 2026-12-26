@@ -36,12 +36,14 @@ export async function handleExecutionResult(
   }
 
   updateStoredToolCall(ctx, toolCall.id, { status: "awaiting_confirmation" });
+  ctx.signal?.throwIfAborted();
   const decision = await ctx.requestDangerConfirmation(toolCall, dangerInfo, {
     announceStarted,
     round,
   });
   if (!decision.confirmed) {
     clearFileDiffPreview();
+    ctx.signal?.throwIfAborted();
     postToolCallResult(ctx, createRejectedResult(toolCall, DANGER_CANCELLED));
     return DANGER_CANCELLED;
   }
@@ -62,11 +64,13 @@ export async function executeManualToolCall(
   }
 
   const action = await individualPromise;
+  ctx.signal?.throwIfAborted();
   if (action === "reject") {
     postToolCallResult(ctx, createRejectedResult(toolCall, USER_REJECTED));
     return USER_REJECTED;
   }
 
+  await ctx.checkAccess?.();
   const result = await ctx.toolExecutor.execute(toolCall, handlerContext(ctx));
   return handleExecutionResult({
     toolCall,

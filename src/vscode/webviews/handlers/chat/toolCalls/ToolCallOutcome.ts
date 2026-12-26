@@ -1,3 +1,4 @@
+import { GoalPause } from "@/application/errors/GoalPause";
 import { createProviderTranscript } from "@/application/chat/ProviderTranscript";
 import { getTextContent } from "@/contracts/deepseek/Chat";
 import { redactSensitiveText } from "@/shared/security/Redaction";
@@ -33,7 +34,7 @@ export function postFinalToolCallMessage({
     });
   }
 
-  const finishReason = result.response.choices[0]?.finish_reason;
+  const finishReason = options.goal?.verified ? "stop" : result.response.choices[0]?.finish_reason;
   const complete = finishReason === "stop";
   stream.done({ finish_reason: finishReason ?? undefined });
 
@@ -93,6 +94,20 @@ export function handleToolCallRunError({
           partial: true,
         }
       : undefined;
+  }
+
+  if (err instanceof GoalPause) {
+    markUnfinishedExecutions(executedToolCalls, "cancelled", "Goal paused.", options);
+    const notice = "\n\nGoal paused · " + redactSensitiveText(err);
+    stream.chunk(notice);
+    const timeline = stream.getTimeline();
+    const toolCalls = Array.from(executedToolCalls.values());
+    options.eventSink.publish({
+      type: "addMessage",
+      message: { role: "assistant", content: "", wasStreamed: true, toolCalls, timeline },
+    });
+    stream.done({ status: "interrupted" });
+    return { content: streamedContent + notice, timeline, toolCalls, partial: true };
   }
 
   markUnfinishedExecutions(

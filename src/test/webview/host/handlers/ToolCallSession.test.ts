@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { GoalRun } from "@/application/chat/GoalRun";
 import { ToolCallSession } from "@/vscode/webviews/handlers/chat/toolCalls/ToolCallSession";
 import type { ToolCallRunOptions } from "@/vscode/webviews/handlers/chat/toolCalls/Types";
 import { ToolExecutor } from "@/application/tools/ToolExecutor";
@@ -250,6 +251,81 @@ suite("tool session public execution lifecycle", () => {
     assert.ok(phases.includes("progress_review"));
     assert.equal(requests.filter((request) => request.tool_choice !== "none").length, 21);
   });
+  test("Goal stops before sending a request if the allowance is exhausted", async () => {
+    const goal = new GoalRun("npm test", 1024, { totalTokens: 499999 });
+    const result = await session.run(options({ goal }));
+    assert.match(result?.content ?? "", /Goal paused.*allowance/);
+    assert.equal(result?.partial, true);
+    assert.equal(requests.length, 0);
+    assert.equal(event("streamDone").status, "interrupted");
+  });
+
+  test("Goal stops a pending progress review when reported usage consumes the allowance", async () => {
+    const usage = { totalTokens: 0 };
+    const goal = new GoalRun("npm test", 4096, usage);
+    const result = await session.run(
+      options({
+        goal,
+        onUsage: () => {
+          if (requests.length === 2) usage.totalTokens = 500000;
+        },
+      }),
+    );
+    assert.match(result?.content ?? "", /Goal paused.*allowance/);
+    assert.equal(requests.length, 2);
+    assert.ok(requests.every((request) => request.max_tokens === 4096));
+    assert.deepEqual(executed, ["lookup"]);
+  });
+
+  test("Goal pauses before a tool batch when trust changes during generation", async () => {
+    const goal = new GoalRun("npm test", 4096, {});
+    const result = await session.run(
+      options({
+        goal,
+        isWorkspaceTrusted: () => requests.length === 0,
+      }),
+    );
+    assert.match(result?.content ?? "", /Goal paused.*trust/);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(executed, []);
+  });
+
+  test("Goal stops before review if access changed during the assistant response", async () => {
+    const goal = new GoalRun("npm test", 4096, {});
+    const result = await session.run(
+      options({
+        goal,
+        isWorkspaceTrusted: () => requests.length < 2,
+      }),
+    );
+    assert.match(result?.content ?? "", /Goal paused.*trust/);
+    assert.equal(requests.length, 2);
+    assert.deepEqual(executed, ["lookup"]);
+  });
+
+  test("Goal closes duplicate operations in one batch instead of leaving them pending", async () => {
+    const goal = new GoalRun("npm test", 4096, {});
+    rounds = [[call("first"), call("duplicate")], []];
+    const result = await session.run(options({ goal }));
+    assert.equal(result?.partial, true);
+    assert.deepEqual(executed, ["lookup"]);
+    assert.deepEqual(
+      result?.toolCalls?.map((item) => item.status),
+      ["completed", "cancelled"],
+    );
+    assert.equal(requests.length, 1);
+  });
+
+  test("Goal cannot spend another request after three unproductive rounds", async () => {
+    const goal = new GoalRun("npm test", 4096, {});
+    rounds = Array.from({ length: 5 }, (_, i) => [call("lookup-" + i)]);
+    const result = await session.run(options({ goal }));
+    assert.match(result?.content ?? "", /Goal paused.*No new tool evidence/);
+    assert.equal(requests.length, 4);
+    assert.deepEqual(executed, ["lookup"]);
+    assert.equal(rounds.length, 1);
+  });
+
   test("publishes a single concise-recovery event after excessive streamed reasoning", async () => {
     const normalFetch = globalThis.fetch;
     let initial = true;

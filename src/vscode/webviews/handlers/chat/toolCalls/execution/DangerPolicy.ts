@@ -54,6 +54,8 @@ export async function executeForcedAfterTrust(
   ctx: ToolExecutionContext,
   confirmation?: ConfirmationRequiredResult,
 ): Promise<string> {
+  await ctx.checkAccess?.();
+  ctx.signal?.throwIfAborted();
   const forcedToolCall = confirmation?.beforeHash
     ? withExpectedBeforeHash(toolCall, confirmation.beforeHash)
     : toolCall;

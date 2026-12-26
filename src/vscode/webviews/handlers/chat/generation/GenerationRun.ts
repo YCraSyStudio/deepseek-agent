@@ -194,7 +194,10 @@ function handleGenerationEvent(
       existing.requiresConfirmation = false;
       existing.dangerConfirmation = undefined;
     }
-    transitionGenerationRun(record, "running_tool");
+    // A cancelled confirmation still closes its tool while the run is winding down.
+    if (record.status !== "cancelling" && record.status !== "interrupted") {
+      transitionGenerationRun(record, "running_tool");
+    }
     callbacks.checkpointImmediately(record);
   } else if (type === "toolCallActionAccepted" && typeof message.toolCallId === "string") {
     const existing = record.toolCalls.find((tool) => tool.toolCallId === message.toolCallId);

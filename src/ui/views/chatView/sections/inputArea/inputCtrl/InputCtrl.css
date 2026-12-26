@@ -15,6 +15,45 @@
   }
 }
 
+.goalStatus {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--input-border);
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+  div {
+    min-width: 0;
+    flex: 1;
+  }
+  strong,
+  code {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  strong {
+    color: var(--text-primary);
+  }
+  code {
+    font-family: var(--vscode-editor-font-family, monospace);
+  }
+  .goalStop {
+    cursor: pointer;
+    display: inline-flex;
+    padding: 4px;
+    color: var(--text-primary);
+    background: transparent;
+    border: 0;
+    border-radius: 4px;
+    &:hover {
+      background: var(--vscode-toolbar-hoverBackground);
+    }
+  }
+}
+
 .inputCtrl {
   flex: none;
   display: flex;
