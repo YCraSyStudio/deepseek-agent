@@ -22,6 +22,8 @@ public interface IConversationStore
     IEnumerable<Conversation> List();
     void Save(Conversation conversation, bool persistent);
     void Delete(string id);
+    long Size(string id);
+    bool Retire(string id);
 }
 
 public interface IGenerationEvents
@@ -33,7 +35,7 @@ public interface IGenerationEvents
 
 public sealed record ModelSettings(string BaseUrl, string Model, int MaxTokens, double Temperature,
     double TopP, int Concurrency, bool History, string PermissionMode, bool Thinking, string Reasoning,
-    bool Beta, bool EditorSuggestions, bool ChatSuggestions);
+    bool Beta, bool EditorSuggestions, bool ChatSuggestions, int RetentionDays);
 
 public interface IGenerationSettings
 {

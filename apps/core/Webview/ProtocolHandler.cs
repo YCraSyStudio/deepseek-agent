@@ -154,7 +154,7 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
                 hub.Publish(new { type = "runningTasks", conversationId = ReadString(message, "conversationId"), tasks = Array.Empty<object>() });
                 break;
             case "getHistory":
-                hub.Publish(generations.History());
+                hub.Publish(await generations.HistoryAsync(ct));
                 break;
             case "loadConversation":
             case "loadConversationPage":

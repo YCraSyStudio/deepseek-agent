@@ -434,17 +434,31 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         }
     }
 
-    public object History()
+    public async Task<object> HistoryAsync(CancellationToken ct)
     {
+        var config = await settings.ReadSettingsAsync(ct);
+        if (!config.History) return new { type = "history", conversations = Array.Empty<object>() };
+        var cutoff = config.RetentionDays == 0 ? 0 : DateTimeOffset.UtcNow.AddDays(-config.RetentionDays).ToUnixTimeMilliseconds();
         lock (gate)
         {
-            var conversations = store.List().Where(c => !privateChats.ContainsKey(c.Id)).OrderByDescending(c => c.UpdatedAt).Select(c => new
+            long total = 0;
+            List<object> conversations = [];
+            var summaries = store.List().Where(c => !privateChats.ContainsKey(c.Id)).Select(c => new
             {
                 c.Id, c.Title, c.CreatedAt, c.UpdatedAt, c.Model, workspaceUri = "",
                 messageCount = c.Archive?.Messages.Length ?? c.Turns.Length * 2,
-                sizeBytes = c.Archive?.Messages.Sum(m => (long)Encoding.UTF8.GetByteCount(m.Content)) ?? c.Turns.Sum(t =>
-                    (long)Encoding.UTF8.GetByteCount(t.Prompt.Text) + Encoding.UTF8.GetByteCount(t.Content)),
-            }).ToArray();
+                sizeBytes = store.Size(c.Id), protect = c.Pending.Length != 0 || c.Archive != null,
+            }).OrderByDescending(c => c.UpdatedAt);
+            foreach (var c in summaries)
+            {
+                if (!c.protect && !scheduled.ContainsKey(c.Id) &&
+                    (c.UpdatedAt < cutoff || conversations.Count >= 100 || total + c.sizeBytes > 256L * 1024 * 1024))
+                {
+                    if (store.Retire(c.Id)) continue;
+                }
+                total += c.sizeBytes;
+                conversations.Add(new { c.Id, c.Title, c.CreatedAt, c.UpdatedAt, c.Model, c.workspaceUri, c.messageCount, c.sizeBytes });
+            }
             return new { type = "history", conversations };
         }
     }
