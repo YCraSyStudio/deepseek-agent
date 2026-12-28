@@ -1,4 +1,4 @@
-using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using YCraSy.Agent.Runtime.Configuration;
 using YCraSy.Agent.Runtime.Model;
@@ -10,7 +10,19 @@ if (Environment.GetEnvironmentVariable("LISTEN_PID") != Environment.ProcessId.To
     Environment.GetEnvironmentVariable("LISTEN_FDS") != "1")
     throw new InvalidOperationException("Start the runtime through ycrasy-agent.socket.");
 
-builder.WebHost.ConfigureKestrel(options => options.ListenHandle(3));
+if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("Linux socket activation required.");
+using (var inherited = new Socket(new SafeSocketHandle((IntPtr)3, ownsHandle: false)))
+{
+    if (inherited.LocalEndPoint is not UnixDomainSocketEndPoint endpoint ||
+        !Path.IsPathFullyQualified(endpoint.ToString()) ||
+        File.GetUnixFileMode(endpoint.ToString()) != (UnixFileMode.UserRead | UnixFileMode.UserWrite))
+        throw new InvalidOperationException("A private mode 0600 account socket is required.");
+}
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Configure(new ConfigurationBuilder().Build());
+    options.ListenHandle(3);
+});
 
 builder.Services.AddSingleton<WebviewHub>();
 builder.Services.AddSingleton<SettingsStore>();

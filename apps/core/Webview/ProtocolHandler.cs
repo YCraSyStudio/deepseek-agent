@@ -12,7 +12,7 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
     {
         try { await DispatchAsync(message, hub, ct); }
         catch (GenerationException ex) { Reject(message, hub, ex.Message); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or InvalidDataException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or InvalidDataException or KeyNotFoundException or FormatException)
         {
             Reject(message, hub, "Invalid request or unavailable account storage.");
         }
@@ -122,6 +122,7 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
                 await PublishKeyStatusAsync(hub, stillHasKey, stillPreview);
                 break;
 
+            case "steerGeneration":
             case "sendMessage":
                 foreach (var field in new[] { "imageAttachments" })
                     if (message.TryGetProperty(field, out var attachments) &&
@@ -129,7 +130,8 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
                         throw new GenerationException("Attachments require a bound workspace or image adapter.");
                 await generations.SubmitAsync(ReadString(message, "conversationId"),
                     ReadString(message, "clientRequestId") ?? "", ReadString(message, "text") ?? "",
-                    ReadString(message, "modelId"), ReadString(message, "reasoning"), ReadFiles(message), ct);
+                    ReadString(message, "modelId"), ReadString(message, "reasoning"), ReadFiles(message), ct,
+                    type == "steerGeneration" ? ReadString(message, "generationId") ?? "" : null);
                 break;
 
             case "consumeRecoveredDraft":

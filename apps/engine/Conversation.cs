@@ -3,7 +3,7 @@ using System.Text;
 namespace YCraSy.Agent.Runtime.Model;
 
 public sealed record Prompt(string ClientRequestId, string Text, long QueuedAt, string Model, string Reasoning, TextSnapshot[]? Files = null);
-public sealed record Turn(Prompt Prompt, string GenerationId, string Content, string Status, long FinishedAt, ToolResult[]? Results = null);
+public sealed record Turn(Prompt Prompt, string GenerationId, string Content, string Status, long FinishedAt, ToolResult[]? Results = null, string? StopReason = null);
 public sealed record Conversation(string Id, long CreatedAt, long UpdatedAt, Turn[] Turns, Prompt[] Pending,
     int ContextStart = 0, int Version = 1, string? Provider = null,
     string? Partial = null, string? PartialId = null, int Compactions = 0)

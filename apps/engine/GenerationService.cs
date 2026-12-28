@@ -8,6 +8,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
     private sealed class Run(Conversation chat, ModelSettings config, string channel)
     {
         public readonly string Channel = channel;
+        public string StopReason = "user_cancelled";
         public readonly string Id = Guid.NewGuid().ToString("N");
         public readonly CancellationTokenSource Stop = new();
         public readonly StringBuilder Content = new();
@@ -23,9 +24,11 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
     private readonly Dictionary<string, string> owners = [];
     private readonly Dictionary<string, string> privateChats = [];
     private readonly Queue<string> waiting = [];
+    private readonly Dictionary<(string Channel, string Request), string> admissions = [];
+    private readonly Queue<(string Channel, string Request)> admissionOrder = [];
     private int limit = 1;
 
-    public async Task SubmitAsync(string? id, string requestId, string text, string? model, string? reasoning, TextSnapshot[] files, CancellationToken ct)
+    public async Task SubmitAsync(string? id, string requestId, string text, string? model, string? reasoning, TextSnapshot[] files, CancellationToken ct, string? steer = null)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 200_000 || requestId.Length is 0 or > 128 ||
             model?.Length > 120) throw new GenerationException("Invalid message or model.");
@@ -37,6 +40,16 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         lock (gate)
         {
             ct.ThrowIfCancellationRequested();
+            var token = (events.Channel, requestId);
+            if (admissions.TryGetValue(token, out var previous))
+            {
+                if (id != null && previous != id) throw new GenerationException("Request belongs to another conversation.");
+                return;
+            }
+            Run? interrupted = null;
+            if (steer != null && (id == null || !active.TryGetValue(id, out interrupted) ||
+                interrupted.Id != steer || interrupted.Channel != events.Channel || interrupted.Stop.IsCancellationRequested))
+                throw new GenerationException("The generation is no longer active.");
             var chat = id == null ? new Conversation(Guid.NewGuid().ToString("N"), now, now, [], [])
                 : store.Find(id) ?? throw new GenerationException("Unknown conversation.");
             if (id != null && (privateChats.ContainsKey(id) == config.History || !Visible(id)))
@@ -56,15 +69,25 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 chat = chat with { Turns = [.. chat.Turns, .. chat.Pending.Select(p =>
                     Interrupted(chat, p, now))], Pending = [], Partial = null, PartialId = null };
             }
-            chat = chat with { Pending = [.. chat.Pending, prompt], UpdatedAt = now, Provider = config.BaseUrl };
+            Prompt[] pending = interrupted == null ? [.. chat.Pending, prompt] : [chat.Pending[0], prompt, .. chat.Pending.Skip(1)];
+            chat = chat with { Pending = pending, UpdatedAt = now, Provider = config.BaseUrl };
             store.Save(chat, config.History);
+            admissions[token] = chat.Id;
+            admissionOrder.Enqueue(token);
+            if (admissionOrder.Count > 4096) admissions.Remove(admissionOrder.Dequeue());
+            if (interrupted != null)
+            {
+                interrupted.StopReason = "steered";
+                interrupted.Stop.Cancel();
+                Activity(interrupted, "cancelling", pending.Length - 1);
+            }
             if (!config.History) privateChats[chat.Id] = events.Channel;
             owners[chat.Id] = events.Channel;
             limit = config.Concurrency;
             if (scheduled.TryAdd(chat.Id, config)) waiting.Enqueue(chat.Id);
             if (active.Count >= limit || chat.Pending.Length > 1)
                 events.Publish(new { type = "messageQueued", conversationId = chat.Id, clientRequestId = requestId,
-                    position = chat.Pending.Length - (active.ContainsKey(chat.Id) ? 1 : 0) });
+                    position = interrupted != null ? 1 : chat.Pending.Length - (active.ContainsKey(chat.Id) ? 1 : 0) });
             Pump();
         }
     }
@@ -73,7 +96,16 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
     {
         while (active.Count < limit && waiting.TryDequeue(out var id))
         {
-            var chat = store.Find(id)!;
+            Conversation chat;
+            try { chat = store.Find(id) ?? throw new InvalidDataException(); }
+            catch (Exception)
+            {
+                events.Publish(owners[id], new { type = "streamError", generationId = "", conversationId = id,
+                    error = "Cannot read the queued conversation." });
+                scheduled.Remove(id);
+                owners.Remove(id);
+                continue;
+            }
             var run = new Run(chat, scheduled[id], owners[id]);
             active.Add(id, run);
             events.Publish(owners[id], new { type = "generationAccepted", conversationId = id, generationId = run.Id,
@@ -126,6 +158,14 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 contextWindow = new { prompt.Model, usedTokens = plan.Messages.Sum(m => Encoding.UTF8.GetByteCount(m.Content) + 32),
                     windowTokens = plan.Window, softLimitTokens = plan.SoftLimit, hardLimitTokens = plan.HardLimit,
                     compactions = run.Chat.Compactions + (start > run.Chat.ContextStart ? 1 : 0), source = "estimated" } });
+            if (run.Chat.Turns.LastOrDefault() is { StopReason: "steered" } source)
+            {
+                var original = source.Prompt.Text;
+                var response = source.Content;
+                plan = plan with { Messages = [.. plan.Messages.SkipLast(1),
+                    new("user", original), new("assistant", response.Length == 0 ? "[interrupted]" : response),
+                    plan.Messages[^1]] };
+            }
             var tools = broker.Definitions(prompt, config.PermissionMode);
             List<ChatMessage> messages = [.. plan.Messages];
             var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -200,7 +240,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             try
             {
                 var chat = store.Find(conversationId)!;
-                var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now, run.Results.ToArray());
+                var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now, run.Results.ToArray(), status == "cancelled" ? run.StopReason : null);
                 store.Save(chat with { Turns = [.. chat.Turns, turn], Pending = chat.Pending[1..],
                     Partial = null, PartialId = null,
                     Compactions = chat.Compactions + (status == "completed" && start > chat.ContextStart ? 1 : 0),
@@ -218,7 +258,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             else scheduled.Remove(conversationId);
             if (status == "error") events.Publish(channel, new { type = "streamError", generationId, conversationId, error });
             else events.Publish(channel, new { type = "streamDone", generationId, conversationId, status,
-                finish_reason = finish, generationStopReason = status == "cancelled" ? "user_cancelled" : null });
+                finish_reason = finish, generationStopReason = status == "cancelled" ? run.StopReason : null });
             Activity(run, queued > 0 ? "queued" : "settled", queued);
             if (queued == 0) owners.Remove(conversationId);
             Pump();
@@ -322,7 +362,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             var first = Math.Max(0, end - 50);
             var messages = chat.Turns[first..end].SelectMany(t => new object[] { User(t.Prompt),
                 new { id = t.GenerationId, generationId = t.GenerationId, role = "assistant",
-                    content = t.Content, toolCalls = (t.Results ?? []).Select(ToolView).ToArray(), generationStatus = t.Status, createdAt = t.FinishedAt } }).ToArray();
+                    content = t.Content, toolCalls = (t.Results ?? []).Select(ToolView).ToArray(), generationStatus = t.Status, generationStopReason = t.StopReason, createdAt = t.FinishedAt } }).ToArray();
             var next = first > 0 ? first.ToString() : null;
             if (cursor != null) return new { type = "conversationPageLoaded", id, requestId, messages,
                 hasEarlierMessages = first > 0, cursor = next };

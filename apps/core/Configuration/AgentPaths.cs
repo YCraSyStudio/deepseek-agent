@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace YCraSy.Agent.Runtime.Configuration;
 
 public static class AgentPaths
@@ -16,11 +14,11 @@ public static class AgentPaths
     {
         if (new DirectoryInfo(Home).LinkTarget != null)
             throw new IOException("Account storage cannot be a symbolic link.");
-        Directory.CreateDirectory(Home);
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(Home, DirectoryMode);
-        }
+        if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException();
+        Directory.CreateDirectory(Home, DirectoryMode);
+        var mode = File.GetUnixFileMode(Home);
+        if ((mode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != 0)
+            throw new IOException("Account storage must not be writable by other users.");
     }
 
     public static void Restrict(string path)
