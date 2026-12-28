@@ -120,6 +120,21 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
                     ReadString(message, "modelId"), ReadString(message, "reasoning"), ReadFiles(message), ct);
                 break;
 
+            case "consumeRecoveredDraft":
+                generations.Consume(ReadString(message, "conversationId") ?? "", ReadString(message, "clientRequestId") ?? "");
+                break;
+            case "compactContext":
+                hub.Publish(generations.Compact(ReadString(message, "conversationId") ?? "", ReadRequestId(message)));
+                break;
+            case "getWorkspaceContext":
+                hub.Publish(new { type = "workspaceContextChanged", requestId = ReadRequestId(message),
+                    conversationId = ReadString(message, "conversationId"), context = new { state = "empty",
+                        binding = new { schemaVersion = 1, uri = "", name = "", revision = "empty",
+                            folders = Array.Empty<object>(), capabilities = new { files = false, git = false, search = false, terminal = false } } } });
+                break;
+            case "getRunningTasks":
+                hub.Publish(new { type = "runningTasks", conversationId = ReadString(message, "conversationId"), tasks = Array.Empty<object>() });
+                break;
             case "getHistory":
                 hub.Publish(generations.History());
                 break;

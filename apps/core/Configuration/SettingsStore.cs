@@ -95,9 +95,7 @@ public sealed class SettingsStore(ILogger<SettingsStore> logger)
                 return new SaveOutcome(false, revision, new Dictionary<string, object?>(loaded!, StringComparer.Ordinal), errors);
             }
 
-            loaded = next;
-            revision++;
-            await PersistAsync(ct);
+            await PersistAsync(next, ct);
             return new SaveOutcome(true, revision, new Dictionary<string, object?>(next, StringComparer.Ordinal), []);
         }
         finally
@@ -112,10 +110,8 @@ public sealed class SettingsStore(ILogger<SettingsStore> logger)
         try
         {
             await EnsureLoadedAsync(ct);
-            loaded = new Dictionary<string, object?>(Defaults, StringComparer.Ordinal);
-            revision++;
-            await PersistAsync(ct);
-            return new SaveOutcome(true, revision, new Dictionary<string, object?>(loaded, StringComparer.Ordinal), []);
+            await PersistAsync(new(Defaults, StringComparer.Ordinal), ct);
+            return new SaveOutcome(true, revision, new Dictionary<string, object?>(loaded!, StringComparer.Ordinal), []);
         }
         finally
         {
@@ -133,19 +129,21 @@ public sealed class SettingsStore(ILogger<SettingsStore> logger)
         loaded = new Dictionary<string, object?>(Defaults, StringComparer.Ordinal);
         revision = 1;
 
-        if (!File.Exists(AgentPaths.SettingsFile))
+        var source = File.Exists(AgentPaths.SettingsFile) ? AgentPaths.SettingsFile :
+            Path.Combine(AgentPaths.Home, "settings.json");
+        if (!File.Exists(source))
         {
             return;
         }
 
         try
         {
-            await using var stream = File.OpenRead(AgentPaths.SettingsFile);
+            if (new FileInfo(source).LinkTarget != null) throw new IOException("Invalid settings path.");
+            await using var stream = File.OpenRead(source);
             var document = await JsonNode.ParseAsync(stream, cancellationToken: ct);
             if (document is not JsonObject root)
             {
-                logger.LogWarning("Ignoring settings file: the root is not a JSON object.");
-                return;
+                throw new JsonException("Invalid settings file.");
             }
 
             if (root["revision"] is JsonValue revisionValue && revisionValue.TryGetValue<int>(out var storedRevision) && storedRevision > 0)
@@ -153,10 +151,7 @@ public sealed class SettingsStore(ILogger<SettingsStore> logger)
                 revision = storedRevision;
             }
 
-            if (root["config"] is not JsonObject config)
-            {
-                return;
-            }
+            var config = root["config"] as JsonObject ?? root;
 
             foreach (var property in config)
             {
@@ -176,27 +171,30 @@ public sealed class SettingsStore(ILogger<SettingsStore> logger)
                 }
             }
         }
-        catch (Exception exception) when (exception is JsonException or IOException)
+        catch
         {
-            logger.LogWarning(exception, "The settings file could not be read; defaults are in use.");
-            loaded = new Dictionary<string, object?>(Defaults, StringComparer.Ordinal);
+            loaded = null;
+            throw;
         }
     }
 
-    private async Task PersistAsync(CancellationToken ct)
+    private async Task PersistAsync(Dictionary<string, object?> next, CancellationToken ct)
     {
         AgentPaths.EnsureHome();
-        var document = new JsonObject
+        var temporary = AgentPaths.SettingsFile + "." + Guid.NewGuid().ToString("N");
+        try
         {
-            ["revision"] = revision,
-            ["config"] = JsonSerializer.SerializeToNode(loaded, JsonOptions),
-        };
-
-        var temporary = AgentPaths.SettingsFile + ".tmp";
-        await File.WriteAllTextAsync(temporary, document.ToJsonString(JsonOptions), ct);
-        AgentPaths.Restrict(temporary);
-        File.Move(temporary, AgentPaths.SettingsFile, overwrite: true);
-        AgentPaths.Restrict(AgentPaths.SettingsFile);
+            await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                AgentPaths.Restrict(temporary);
+                await JsonSerializer.SerializeAsync(file, new { revision = revision + 1, config = next }, JsonOptions, ct);
+                file.Flush(true);
+            }
+            File.Move(temporary, AgentPaths.SettingsFile, overwrite: true);
+            loaded = next;
+            revision++;
+        }
+        finally { File.Delete(temporary); }
     }
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };

@@ -5,7 +5,8 @@ namespace YCraSy.Agent.Runtime.Model;
 public sealed record Prompt(string ClientRequestId, string Text, long QueuedAt, string Model, string Reasoning, TextSnapshot[]? Files = null);
 public sealed record Turn(Prompt Prompt, string GenerationId, string Content, string Status, long FinishedAt, ToolResult[]? Results = null);
 public sealed record Conversation(string Id, long CreatedAt, long UpdatedAt, Turn[] Turns, Prompt[] Pending,
-    int ContextStart = 0, int Version = 1)
+    int ContextStart = 0, int Version = 1, string? Provider = null,
+    string? Partial = null, string? PartialId = null, int Compactions = 0)
 {
     public string Title { get { var line = (Turns.FirstOrDefault()?.Prompt ?? Pending.First()).Text.Split('\n')[0]; return line[..Math.Min(line.Length, 80)]; } }
     public string Model => Pending.LastOrDefault()?.Model ?? Turns.Last().Prompt.Model;
@@ -37,7 +38,7 @@ public interface IGenerationSettings
     Task<string?> ReadKeyAsync(string baseUrl, CancellationToken ct);
 }
 
-public sealed record ContextPlan(int Start, int OutputTokens, int HardLimit, IReadOnlyList<ChatMessage> Messages)
+public sealed record ContextPlan(int Start, int OutputTokens, int HardLimit, int SoftLimit, int Window, IReadOnlyList<ChatMessage> Messages)
 {
     // Conservative UTF-8 estimate. Evict only whole finished turns from the request, never the archive.
     public static ContextPlan Create(Conversation conversation, Prompt prompt, int requested)
@@ -60,13 +61,28 @@ public sealed record ContextPlan(int Start, int OutputTokens, int HardLimit, IRe
             start--;
         }
         List<ChatMessage> messages = [];
+        if (start > 0)
+        {
+            // Retain bounded excerpts with their original roles. Never replay partial or failed turns.
+            foreach (var turn in conversation.Turns.Take(start).Where(t => t.Status == "completed").TakeLast(4))
+            {
+                messages.Add(new("user", Excerpt(turn.Prompt.Text)));
+                messages.Add(new("assistant", Excerpt(turn.Content)));
+            }
+        }
         foreach (var turn in conversation.Turns.Skip(start).Where(t => t.Status == "completed"))
         {
             messages.Add(new("user", turn.Prompt.Text));
             messages.Add(new("assistant", turn.Content));
         }
         messages.Add(new("user", prompt.Text));
-        return new(start, output, (int)(input * .95), messages);
+        return new(start, output, (int)(input * .95), (int)(input * .8), window, messages);
+    }
+
+    private static string Excerpt(string text)
+    {
+        if (text.Length <= 512) return text;
+        return text[..256] + "\n[earlier context shortened]\n" + text[^256..];
     }
 }
 

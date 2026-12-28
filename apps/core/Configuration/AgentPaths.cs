@@ -9,11 +9,13 @@ public static class AgentPaths
 
     public static string Home { get; } = Resolve();
 
-    public static string SettingsFile => Path.Combine(Home, "settings.json");
+    public static string SettingsFile => Path.Combine(Home, "runtime-settings-v1.json");
 
 
     public static void EnsureHome()
     {
+        if (new DirectoryInfo(Home).LinkTarget != null)
+            throw new IOException("Account storage cannot be a symbolic link.");
         Directory.CreateDirectory(Home);
         if (!OperatingSystem.IsWindows())
         {

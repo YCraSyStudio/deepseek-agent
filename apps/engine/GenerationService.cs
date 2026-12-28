@@ -43,6 +43,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 throw new GenerationException("Start a new conversation after changing history mode.");
             if (owners.TryGetValue(chat.Id, out var owner) && owner != events.Channel)
                 throw new GenerationException("Conversation is active in another session.");
+            if (chat.Provider != null && chat.Provider != config.BaseUrl)
+                throw new GenerationException("Provider changed. Start a new conversation to avoid sharing prior messages.");
             if (chat.Contains(requestId)) return;
             if (chat.Pending.Length >= 32 || scheduled.Count >= 128)
                 throw new GenerationException("Generation queue is full.");
@@ -52,9 +54,9 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             {
                 // Interrupted requests are drafts. A fresh submission never replays them to the provider.
                 chat = chat with { Turns = [.. chat.Turns, .. chat.Pending.Select(p =>
-                    new Turn(p, Guid.NewGuid().ToString("N"), "", "interrupted", now))], Pending = [] };
+                    Interrupted(chat, p, now))], Pending = [], Partial = null, PartialId = null };
             }
-            chat = chat with { Pending = [.. chat.Pending, prompt], UpdatedAt = now };
+            chat = chat with { Pending = [.. chat.Pending, prompt], UpdatedAt = now, Provider = config.BaseUrl };
             store.Save(chat, config.History);
             if (!config.History) privateChats[chat.Id] = events.Channel;
             owners[chat.Id] = events.Channel;
@@ -119,6 +121,11 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             var key = await settings.ReadKeyAsync(config.BaseUrl, ct);
             if (string.IsNullOrWhiteSpace(key)) throw new GenerationException("Configure a provider credential first.");
             var bytes = 0;
+            var checkpoint = Environment.TickCount64;
+            events.Publish(channel, new { type = "contextWindowUpdated", conversationId,
+                contextWindow = new { prompt.Model, usedTokens = plan.Messages.Sum(m => Encoding.UTF8.GetByteCount(m.Content) + 32),
+                    windowTokens = plan.Window, softLimitTokens = plan.SoftLimit, hardLimitTokens = plan.HardLimit,
+                    compactions = run.Chat.Compactions + (start > run.Chat.ContextStart ? 1 : 0), source = "estimated" } });
             var tools = broker.Definitions(prompt, config.PermissionMode);
             List<ChatMessage> messages = [.. plan.Messages];
             var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -148,6 +155,12 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                     lock (gate)
                     {
                         if (delta.Kind == "content") run.Content.Append(delta.Content);
+                        if (config.History && run.Content.Length > 0 && Environment.TickCount64 - checkpoint >= 3000)
+                        {
+                            var current = store.Find(conversationId)!;
+                            store.Save(current with { Partial = run.Content.ToString(), PartialId = generationId }, true);
+                            checkpoint = Environment.TickCount64;
+                        }
                         if (run.Timeline.Count == 0 || run.Timeline[^1].Kind != delta.Kind)
                             run.Timeline.Add((delta.Kind, new()));
                         run.Timeline[^1].Text.Append(delta.Content);
@@ -189,6 +202,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 var chat = store.Find(conversationId)!;
                 var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now, run.Results.ToArray());
                 store.Save(chat with { Turns = [.. chat.Turns, turn], Pending = chat.Pending[1..],
+                    Partial = null, PartialId = null,
+                    Compactions = chat.Compactions + (status == "completed" && start > chat.ContextStart ? 1 : 0),
                     ContextStart = status == "completed" ? start : chat.ContextStart, UpdatedAt = now }, config.History);
                 queued = chat.Pending.Length - 1;
             }
@@ -212,6 +227,45 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
 
     private bool Visible(string id) =>
         !privateChats.TryGetValue(id, out var owner) || owner == events.Channel;
+
+    private static Turn Interrupted(Conversation chat, Prompt prompt, long now) =>
+        prompt == chat.Pending[0] && chat.PartialId != null
+            ? new(prompt, chat.PartialId, chat.Partial ?? "", "interrupted", now)
+            : new(prompt, Guid.NewGuid().ToString("N"), "", "interrupted", now);
+
+    private Conversation Idle(string id)
+    {
+        if (scheduled.ContainsKey(id) || !Visible(id) || store.Find(id) is not { } chat)
+            throw new GenerationException("Conversation unavailable or busy.");
+        return chat;
+    }
+
+    public void Consume(string id, string requestId)
+    {
+        lock (gate)
+        {
+            var chat = Idle(id);
+            var prompt = chat.Pending.FirstOrDefault(p => p.ClientRequestId == requestId);
+            if (prompt == null) return;
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            store.Save(chat with { Pending = chat.Pending.Where(p => p != prompt).ToArray(),
+                Turns = [.. chat.Turns, Interrupted(chat, prompt, now)], UpdatedAt = now,
+                Partial = prompt == chat.Pending[0] ? null : chat.Partial,
+                PartialId = prompt == chat.Pending[0] ? null : chat.PartialId }, !privateChats.ContainsKey(id));
+        }
+    }
+
+    public object Compact(string id, string? requestId)
+    {
+        lock (gate)
+        {
+            var chat = Idle(id);
+            var start = chat.Turns.Length - 1;
+            if (start <= chat.ContextStart) return new { type = "contextCompactionResult", requestId, status = "empty" };
+            store.Save(chat with { ContextStart = start, Compactions = chat.Compactions + 1 }, !privateChats.ContainsKey(id));
+            return new { type = "contextCompactionResult", requestId, status = "compacted" };
+        }
+    }
 
     public object Snapshot()
     {
@@ -260,6 +314,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         {
             var chat = store.Find(id);
             if (chat == null || !Visible(id)) return new { type = "conversationLoadRejected", requestId };
+            if (!scheduled.ContainsKey(id) && chat.PartialId != null && chat.Pending.Length > 0)
+                chat = chat with { Turns = [.. chat.Turns, Interrupted(chat, chat.Pending[0], chat.UpdatedAt)] };
             var end = chat.Turns.Length;
             if (cursor != null && (!int.TryParse(cursor, out end) || end < 0 || end > chat.Turns.Length))
                 throw new GenerationException("Invalid history cursor.");
