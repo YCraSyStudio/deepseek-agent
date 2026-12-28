@@ -1,3 +1,4 @@
+import { registerRuntimeView } from "@/vscode/webviews/RuntimeView";
 import * as vscode from "vscode";
 import {
   configureUserDataDirectory,
@@ -54,6 +55,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(initializeLogger(diagnostics, "info"));
   // Stop syncing keys registered by previous versions; local data stays intact.
   context.globalState.setKeysForSync([]);
+  if (process.env.YCRASY_AGENT_RUNTIME === "dotnet") {
+    registerRuntimeView(context);
+    return;
+  }
   configureUserDataDirectory(getConfiguredStorageDirectory(context));
   await initializeUserSettings();
   if (!SettingsManager.getPersistenceError()) {
