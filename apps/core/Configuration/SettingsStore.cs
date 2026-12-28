@@ -24,7 +24,7 @@ public sealed class SettingsStore(ILogger<SettingsStore> logger)
         ["snapshotStorageLimitMb"] = 1024,
         ["includeHomeAgents"] = false,
         ["usageBreakdown"] = false,
-        ["usageCostCurrency"] = "USD",
+        ["usageCostCurrency"] = "usd",
         ["capturePermission"] = "ask",
         ["webSearchEnabled"] = true,
         ["webSearchRegion"] = "global",
@@ -227,7 +227,13 @@ public sealed class SettingsStore(ILogger<SettingsStore> logger)
             case "webSearchRegion":
                 return Text(key, value, 1, 32, out normalized, out error);
             case "usageCostCurrency":
-                return Text(key, value, 3, 3, out normalized, out error);
+                if (value.ValueKind == JsonValueKind.String && value.GetString()?.ToLowerInvariant() is "usd" or "cny")
+                {
+                    normalized = value.GetString()!.ToLowerInvariant();
+                    return true;
+                }
+                error = "Unsupported usage currency.";
+                return false;
             case "userId":
                 return Text(key, value, 1, 128, out normalized, out error);
             case "temperature":

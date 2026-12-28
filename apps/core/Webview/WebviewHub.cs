@@ -22,7 +22,8 @@ public sealed class WebviewHub : YCraSy.Agent.Runtime.Model.IGenerationEvents
     public void Bind(string channel) => current.Value = channel;
     public void Publish(object message) => Publish(Channel, message);
 
-    public static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web);
+    public static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web)
+    { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
     public void Publish(string channel, object message)
     {

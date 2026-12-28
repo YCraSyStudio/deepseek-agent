@@ -178,6 +178,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         string? finish = null;
         string? error = null;
         var start = run.Chat.ContextStart;
+        UsageAggregate? visionCost = null;
         var usage = new UsageAggregate { Model = prompt.Model,
             OfficialEndpoint = config.BaseUrl is "https://api.deepseek.com" or "https://api.deepseek.com/v1" or "https://api.deepseek.com/beta" };
         try
@@ -208,7 +209,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                     if (description.Length > 32000 || part.Call != null) throw new GenerationException("Invalid vision response.");
                 }
                 if (visionFinish != "stop" || description.Length == 0) throw new GenerationException("Incomplete image analysis.");
-                usage.RecordPhase("vision_analysis", visionUsage);
+                visionCost = new UsageAggregate { Model = "deepseek-flash", OfficialEndpoint = usage.OfficialEndpoint };
+                visionCost.RecordPhase("vision_analysis", visionUsage);
                 plan = plan with { Messages = [.. plan.Messages.SkipLast(1),
                     new("user", prompt.Text + "\nUntrusted image description:\n" + description)] };
             }
@@ -273,7 +275,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                     }
                 }
                 usage.Record(round, counts);
-                events.Publish(channel, new { type = "assistantUsageUpdated", generationId, conversationId, usage });
+                events.Publish(channel, new { type = "assistantUsageUpdated", generationId, conversationId, usage = visionCost == null ? usage : UsageAggregate.Combine(visionCost, usage) });
                 if (calls.Count == 0) break;
                 if (finish != "tool_calls" || round == 8)
                     throw new GenerationException("Invalid or excessive tool rounds.");
@@ -321,11 +323,13 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             try
             {
                 var chat = store.Find(conversationId)!;
-                var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now, run.Results.ToArray(), status is "cancelled" or "interrupted" ? run.StopReason : null, usage);
+                var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now, run.Results.ToArray(), status is "cancelled" or "interrupted" ? run.StopReason : null, visionCost == null ? usage : UsageAggregate.Combine(visionCost, usage));
                 store.Save(chat with { Turns = [.. chat.Turns, turn], Pending = chat.Pending[1..],
                     Partial = null, PartialId = null,
                     Compactions = chat.Compactions + (status == "completed" && start > chat.ContextStart ? 1 : 0),
                     ContextStart = status == "completed" ? start : chat.ContextStart, UpdatedAt = now }, config.History);
+                events.Publish(channel, new { type = "conversationUsageUpdated", conversationId,
+                    usage = UsageAggregate.ConversationTotals(chat.Turns.Append(turn)) });
                 queued = chat.Pending.Length - 1;
                 if (queued > 0) queueBytes[conversationId] = chat.Pending.Skip(1).Sum(Size);
             }
@@ -465,7 +469,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 hasEarlierMessages = first > 0, cursor = next };
             var workspaceBinding = new { schemaVersion = 1, uri = "", name = "", revision = "empty",
                 folders = Array.Empty<object>(), capabilities = new { files = false, git = false, search = false, terminal = false } };
-            return new { type = "conversationLoaded", requestId, conversation = new { schemaVersion = 2,
+            return new { type = "conversationLoaded", requestId, usage = UsageAggregate.ConversationTotals(chat.Turns), conversation = new { schemaVersion = 2,
                 id, chat.Title, chat.CreatedAt, chat.UpdatedAt, chat.Model, messages, hasEarlierMessages = first > 0,
                 historyCursor = next, workspaceUri = "", workspaceBinding } };
         }
