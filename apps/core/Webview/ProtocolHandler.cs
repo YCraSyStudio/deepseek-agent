@@ -135,7 +135,7 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
                 await generations.SubmitAsync(ReadString(message, "conversationId"),
                     ReadString(message, "clientRequestId") ?? "", ReadString(message, "text") ?? "",
                     ReadString(message, "modelId"), ReadString(message, "reasoning"), ReadFiles(message), ct,
-                    type == "steerGeneration" ? ReadString(message, "generationId") ?? "" : null, revision, images);
+                    type == "steerGeneration" ? ReadString(message, "generationId") ?? "" : null, revision, images, revision == null ? null : ReadString(message, "instructionText"));
                 break;
 
             case "consumeRecoveredDraft":

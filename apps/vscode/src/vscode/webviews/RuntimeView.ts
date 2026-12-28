@@ -1,3 +1,10 @@
+import { registerChatCommands } from "../commands/ChatCommands";
+import { WorkspaceInstructions } from "./handlers/WorkspaceInstructions";
+import { ReusableInstructionsHandler } from "./handlers/ReusableInstructionsHandler";
+import { loadProjectInstructions } from "../configuration/ProjectInstructions";
+import { reusableInstructionCatalog, selectedInstructionContext } from "../configuration/ReusableInstructions";
+import { captureCurrentWorkspaceBinding, captureWorkspaceRunSnapshot } from "../workspace";
+import { openWorkspaceFile } from "../editor/EditorActions";
 import { RuntimeAttachments } from "./RuntimeAttachments";
 import { RuntimeEditor } from "./RuntimeEditor";
 import { insertCodeIntoActiveEditor, getPathCompletionItems } from "../editor/EditorActions";
@@ -21,6 +28,10 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
     throw new Error("The .NET chat service requires a Linux account socket.");
   }
   const socketPath = `/run/user/${getuid()}/ycrasy-agent.sock`;
+  let config = { interfaceLanguage: "auto", includeHomeAgents: false };
+  const settings = { load: () => config, waitForPendingWrites: () => queue };
+  const instructions = new WorkspaceInstructions(settings);
+  const reusable = new ReusableInstructionsHandler(settings);
   const images = new RuntimeAttachments(context);
   const completions = new RuntimeCompletions(socketPath);
   const suggestions = new ChatSuggestionController(completions);
@@ -39,6 +50,13 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
   let connection: AbortController | undefined;
 
   function post(message: WebviewToHandlerMessage, view: vscode.WebviewView): void {
+    if (message.type === "getWorkspaceInstructions") return void instructions.postWorkspaceInstructions(view);
+    if (message.type === "openGlobalAgents") return void instructions._openGlobalAgents(message.requestId, view);
+    if (message.type === "openWorkspaceInstructions") return void instructions._openWorkspaceInstructions(message.requestId, message.rootUri, view);
+    if (message.type === "getReusableInstructions" || message.type === "openReusableInstruction" || message.type === "createReusableInstruction") {
+      void reusable.handle(message, view);
+      return;
+    }
     if (message.type === "selectAttachments" || message.type === "uploadClipboardImage" || message.type === "deleteImageAttachment") {
       void images.handle(message, view);
       return;
@@ -63,6 +81,20 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
         if (revision === editor.revision) await view.webview.postMessage({ ...message, type: "pathCompletions", items });
         return;
       }
+      if (message.type === "openFile") {
+        if (!revision || message.workspaceRevision !== revision) throw new Error("Workspace unavailable");
+        return openWorkspaceFile(message.path, editor.context().binding, message.line);
+      }
+      let instructionText: string | undefined;
+      if (revision && (message.type === "sendMessage" || message.type === "steerGeneration")) {
+        const snapshot = captureWorkspaceRunSnapshot(captureCurrentWorkspaceBinding());
+        const project = await loadProjectInstructions(snapshot, config.includeHomeAgents);
+        const selected = await selectedInstructionContext(message.text, await reusableInstructionCatalog(snapshot), snapshot);
+        if (revision !== editor.revision || (message.workspaceRevision && message.workspaceRevision !== revision)) {
+          throw new Error("Workspace changed");
+        }
+        instructionText = [project.content, selected].filter(Boolean).join("\n\n");
+      }
       if (message.type === "copyCode") return void await vscode.env.clipboard.writeText(message.code);
       await new Promise<void>((resolve, reject) => {
         const req = request({
@@ -75,7 +107,7 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
           res.once("end", () => res.statusCode === 202 ? resolve() : reject(new Error("Request rejected")));
         });
         req.once("error", reject);
-        req.end(JSON.stringify(message));
+        req.end(JSON.stringify({ ...message, instructionText }));
       });
     }).catch(() => {
       void view.webview.postMessage({
@@ -112,10 +144,15 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
         try {
           const event = JSON.parse(line.slice(6));
           if ((event.type === "configLoaded" || event.type === "configUpdateResult") && event.config) {
+            config = event.config;
             completions.update(event.config);
             images.update(event.config);
           }
           if (event.type === "conversationLoaded" || event.type === "conversationPageLoaded") {
+            if (editor.revision && event.conversation?.workspaceBinding?.revision === editor.revision) {
+              event.conversation.workspaceBinding = editor.context().binding;
+              event.conversation.workspaceUri = event.conversation.workspaceBinding.uri;
+            }
             for (const message of event.conversation?.messages ?? event.messages ?? []) {
               for (const image of message.imageAttachments ?? []) images.preview(view, image);
             }
@@ -138,11 +175,18 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
         connection = controller;
         const dist = vscode.Uri.joinPath(context.extensionUri, "dist", "webview");
         view.webview.options = { enableScripts: true, localResourceRoots: [dist, images.root] };
-        const registration = registerWebviewProtocol(view, (message) => post(message, view));
+        const subscriptions = [instructions.watchWorkspaceInstructions(view), reusable.watch(view)];
+        const registration = registerWebviewProtocol(view, (message) => {
+          if (message.type === "getConfig") {
+            for (const command of pending.splice(0)) void view.webview.postMessage(command);
+          }
+          post(message, view);
+        });
         view.onDidDispose(() => {
           editor.cancelAll();
           suggestions.dispose();
           controller.abort();
+          for (const item of subscriptions) item.dispose();
           registration.dispose();
           if (current === view) current = undefined;
         });
@@ -151,31 +195,26 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
       },
     }),
     vscode.commands.registerCommand("deepseek-agent.openChat", () => vscode.commands.executeCommand(SIDEBAR_VIEW_ID)),
-    vscode.commands.registerCommand("deepseek-agent.newChat", async () => {
-      await vscode.commands.executeCommand(SIDEBAR_VIEW_ID);
-      if (current) post({ type: "newConversation", requestId: randomUUID() }, current);
-    }),
   );
 
-  for (const selection of [true, false]) {
-    context.subscriptions.push(vscode.commands.registerCommand(
-      selection ? "deepseek-agent.addSelectionToChat" : "deepseek-agent.addFileToChat",
-      async (uri?: vscode.Uri) => {
-        const editor = vscode.window.activeTextEditor;
-        if (!editor || (uri && uri.toString() !== editor.document.uri.toString()) ||
-            (selection && editor.selection.isEmpty)) {
-          return vscode.window.showWarningMessage("Open the desired document or selection in the editor first.");
-        }
-        const content = editor.document.getText(selection ? editor.selection : undefined);
-        if (content.length > 128_000) return vscode.window.showWarningMessage("Snapshot exceeds 128,000 characters.");
-        const name = editor.document.uri.path.split("/").pop() || "selection";
-        if (await vscode.window.showWarningMessage(
-          `Attach a copy of ${name} to this chat? The provider can read this text.`, { modal: true }, "Attach",
-        ) !== "Attach") return;
-        await vscode.commands.executeCommand(SIDEBAR_VIEW_ID);
-        await current?.webview.postMessage({ type: "addReferencedFiles",
-          files: [{ path: name, name, type: "file", content, scope: "external-snapshot", referenceId: randomUUID() }] });
-      },
-    ));
-  }
+  const pending: unknown[] = [];
+  const deliver = async (value: unknown) => {
+    if (!current) {
+      if (pending.length >= 16) throw new Error("Too many pending editor commands.");
+      pending.push(value);
+      await vscode.commands.executeCommand(SIDEBAR_VIEW_ID);
+    } else {
+      await vscode.commands.executeCommand(SIDEBAR_VIEW_ID);
+      await current?.webview.postMessage(value);
+    }
+  };
+  registerChatCommands(context, {
+    async startNewChat() {
+      if (current) post({ type: "newConversation", requestId: randomUUID() }, current);
+      await deliver({ type: "clearChat" });
+      await deliver({ type: "setDraft", text: "" });
+    },
+    setDraft: text => deliver({ type: "setDraft", text }),
+    addReferencedFiles: files => deliver({ type: "addReferencedFiles", files }),
+  });
 }

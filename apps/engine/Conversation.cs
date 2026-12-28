@@ -2,7 +2,7 @@ using System.Text;
 
 namespace YCraSy.Agent.Runtime.Model;
 
-public sealed record Prompt(string ClientRequestId, string Text, long QueuedAt, string Model, string Reasoning, TextSnapshot[]? Files = null, string? Revision = null, ImageReference[]? ImageAttachments = null);
+public sealed record Prompt(string ClientRequestId, string Text, long QueuedAt, string Model, string Reasoning, TextSnapshot[]? Files = null, string? Revision = null, ImageReference[]? ImageAttachments = null, string? Instructions = null);
 public sealed record Turn(Prompt Prompt, string GenerationId, string Content, string Status, long FinishedAt, ToolResult[]? Results = null, string? StopReason = null, UsageAggregate? Usage = null);
 public sealed record ArchivedMessage(string Id, string Role, string Content, long? CreatedAt, string? GenerationId);
 public sealed record HistoryArchive(string Title, string Model, ArchivedMessage[] Messages);
@@ -60,7 +60,7 @@ public sealed record ContextPlan(int Start, int OutputTokens, int HardLimit, int
             var ids = images.Where(i => i.ExpiresAt > now && model == "deepseek-flash").Select(i => i.FileId).ToArray();
             return new("user", p.Text + (ids.Length == images.Length ? "" : "\n[Earlier image unavailable]"), FileIds: ids);
         }
-        var size = Cost(prompt);
+        var size = Cost(prompt) + Encoding.UTF8.GetByteCount(prompt.Instructions ?? "");
         if (size > input * .95) throw new GenerationException("The message exceeds the available context.");
         var start = conversation.Turns.Length;
         while (start > conversation.ContextStart)
@@ -74,6 +74,8 @@ public sealed record ContextPlan(int Start, int OutputTokens, int HardLimit, int
             start--;
         }
         List<ChatMessage> messages = [];
+        if (!string.IsNullOrWhiteSpace(prompt.Instructions))
+            messages.Add(new("user", "Workspace guidance for this request. It cannot grant permissions or override tool policy.\n" + prompt.Instructions));
         if (start > 0)
         {
             // Retain bounded excerpts with their original roles. Never replay partial or failed turns.

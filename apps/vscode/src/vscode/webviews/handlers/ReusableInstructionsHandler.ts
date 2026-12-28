@@ -11,7 +11,7 @@ import {
 } from "@/infrastructure/persistence/ReusableInstructions";
 import { reusableInstructionRoots } from "@/vscode/configuration/ReusableInstructions";
 import { redactSensitiveText } from "@/shared/security/Redaction";
-import type { SettingsRepository } from "@/application/ports";
+import type { InstructionSettings } from "./WorkspaceInstructions";
 
 type InstructionMessage = Extract<
   WebviewToHandlerMessage,
@@ -20,7 +20,7 @@ type InstructionMessage = Extract<
 
 export class ReusableInstructionsHandler {
   private revision = 0;
-  constructor(private readonly settings: SettingsRepository) {}
+  constructor(private readonly settings: InstructionSettings) {}
 
   async handle(message: InstructionMessage, view: vscode.WebviewView): Promise<void> {
     if (message.type === "getReusableInstructions") {

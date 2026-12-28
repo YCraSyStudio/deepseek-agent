@@ -1,3 +1,6 @@
+import { constants } from "node:fs";
+import { open, readlink } from "node:fs/promises";
+import { resolve } from "node:path";
 import * as vscode from "vscode";
 import { getGlobalInstructionsFilePath } from "@/infrastructure/persistence/GlobalInstructionsFile";
 import { captureCurrentWorkspaceBinding, captureWorkspaceRunSnapshot } from "@/vscode/workspace";
@@ -107,16 +110,24 @@ async function readInstructionSource(
 ): Promise<LoadedInstructionSource | undefined> {
   try {
     throwIfAborted(signal);
-    const metadata = await vscode.workspace.fs.stat(candidate.uri);
-    throwIfAborted(signal);
-    if (metadata.size > MAX_SOURCE_BYTES) {
-      return undefined;
+    if (candidate.uri.scheme !== "file" || process.platform !== "linux") return undefined;
+    const path = resolve(candidate.uri.fsPath);
+    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    let bytes: Buffer;
+    try {
+      const descriptor = "/proc/self/fd/" + handle.fd;
+      const before = await handle.stat({ bigint: true });
+      if (!before.isFile() || before.nlink !== 1n || before.size > BigInt(MAX_SOURCE_BYTES)
+          || await readlink(descriptor) !== path) return undefined;
+      bytes = Buffer.alloc(Number(before.size));
+      const result = await handle.read(bytes, 0, bytes.length, 0);
+      const after = await handle.stat({ bigint: true });
+      if (result.bytesRead !== bytes.length || after.ctimeNs !== before.ctimeNs ||
+          after.nlink !== 1n || await readlink(descriptor) !== path) return undefined;
+    } finally {
+      await handle.close();
     }
-    const bytes = await vscode.workspace.fs.readFile(candidate.uri);
     throwIfAborted(signal);
-    if (bytes.byteLength > MAX_SOURCE_BYTES) {
-      return undefined;
-    }
     const content = new TextDecoder("utf-8", { fatal: false }).decode(bytes).trim();
     if (!content) {
       return undefined;

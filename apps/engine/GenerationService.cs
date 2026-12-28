@@ -32,7 +32,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
     private readonly Dictionary<string, long> queueBytes = [];
     private const long QueueBudget = 64L * 1024 * 1024;
 
-    private static long Size(Prompt prompt) => 512L + 2L * prompt.Text.Length +
+    private static long Size(Prompt prompt) => 512L + 2L * (prompt.Text.Length + (prompt.Instructions?.Length ?? 0)) +
         (prompt.Files?.Sum(f => 2L * (f.Path.Length + f.Content.Length)) ?? 0);
 
     public Task DrainAsync(CancellationToken ct)
@@ -50,16 +50,16 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         }
     }
 
-    public async Task SubmitAsync(string? id, string requestId, string text, string? model, string? reasoning, TextSnapshot[] files, CancellationToken ct, string? steer = null, string? revision = null, ImageReference[]? images = null)
+    public async Task SubmitAsync(string? id, string requestId, string text, string? model, string? reasoning, TextSnapshot[] files, CancellationToken ct, string? steer = null, string? revision = null, ImageReference[]? images = null, string? instructions = null)
     {
         if (images is { Length: > 0 } && string.IsNullOrWhiteSpace(text)) text = "Describe the attached image.";
         if (string.IsNullOrWhiteSpace(text) || text.Length > 200_000 || requestId.Length is 0 or > 128 ||
-            model?.Length > 120) throw new GenerationException("Invalid message or model.");
+            instructions?.Length > 160_000 || model?.Length > 120) throw new GenerationException("Invalid message or model.");
         var config = await settings.ReadSettingsAsync(ct);
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var prompt = new Prompt(requestId, text, now, string.IsNullOrWhiteSpace(model) ? config.Model : model,
             reasoning switch { "off" => "off", "low" or "minimal" => "low", "max" => "max",
-                null => config.Thinking ? config.Reasoning : "off", _ => "high" }, files, revision, images);
+                null => config.Thinking ? config.Reasoning : "off", _ => "high" }, files, revision, images, revision == null ? null : instructions);
         if (images is { Length: > 0 } && (images.Length > 8 || images.Any(i => i == null || !i.CanUse(config.BaseUrl, now)) ||
             images.Select(i => i.FileId).Distinct().Count() != images.Length))
             throw new GenerationException("Invalid, expired or cross-provider image attachment.");
@@ -323,7 +323,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             try
             {
                 var chat = store.Find(conversationId)!;
-                var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now, run.Results.ToArray(), status is "cancelled" or "interrupted" ? run.StopReason : null, visionCost == null ? usage : UsageAggregate.Combine(visionCost, usage));
+                var turn = new Turn(prompt with { Instructions = null }, generationId, run.Content.ToString(), status, now, run.Results.ToArray(), status is "cancelled" or "interrupted" ? run.StopReason : null, visionCost == null ? usage : UsageAggregate.Combine(visionCost, usage));
                 store.Save(chat with { Turns = [.. chat.Turns, turn], Pending = chat.Pending[1..],
                     Partial = null, PartialId = null,
                     Compactions = chat.Compactions + (status == "completed" && start > chat.ContextStart ? 1 : 0),
@@ -360,8 +360,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
 
     private static Turn Interrupted(Conversation chat, Prompt prompt, long now) =>
         prompt == chat.Pending[0] && chat.PartialId != null
-            ? new(prompt, chat.PartialId, chat.Partial ?? "", "interrupted", now)
-            : new(prompt, Guid.NewGuid().ToString("N"), "", "interrupted", now);
+            ? new(prompt with { Instructions = null }, chat.PartialId, chat.Partial ?? "", "interrupted", now)
+            : new(prompt with { Instructions = null }, Guid.NewGuid().ToString("N"), "", "interrupted", now);
 
     private Conversation Idle(string id)
     {
@@ -408,10 +408,10 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 userMessage = User(run.Chat.Pending[0]), content = run.Content.ToString(),
                 timeline = run.Timeline.Select((item, index) => new { id = $"{run.Id}-{index + 1}",
                     type = item.Kind, content = item.Text.ToString() }).ToArray(),
-                toolCalls = run.Results.Select(ToolView).ToArray(), queue = store.Find(run.Chat.Id)!.Pending[1..],
+                toolCalls = run.Results.Select(ToolView).ToArray(), queue = store.Find(run.Chat.Id)!.Pending[1..].Select(Draft).ToArray(),
             }).ToArray();
             var recoveredDrafts = store.List().Where(c => Visible(c.Id) && c.Pending.Length > 0 && !scheduled.ContainsKey(c.Id))
-                .Select(c => new { conversationId = c.Id, messages = c.Pending }).ToArray();
+                .Select(c => new { conversationId = c.Id, messages = c.Pending.Select(Draft).ToArray() }).ToArray();
             return new { type = "generationSnapshot", generations, recoveredDrafts };
         }
     }
@@ -422,6 +422,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         tool.Result, tool.Round, status = "completed",
     };
 
+    private static object Draft(Prompt p) => new { p.ClientRequestId, p.Text, p.QueuedAt, p.Model, p.Reasoning, p.ImageAttachments };
     private static object User(Prompt p) => new { id = p.ClientRequestId, role = "user", content = p.Text, createdAt = p.QueuedAt, imageAttachments = p.ImageAttachments ?? [] };
 
     public bool ImportArchive(Conversation chat)
@@ -481,7 +482,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             var next = first > 0 ? first.ToString() : null;
             if (cursor != null) return new { type = "conversationPageLoaded", id, requestId, messages,
                 hasEarlierMessages = first > 0, cursor = next };
-            var workspaceBinding = new { schemaVersion = 1, uri = "", name = "", revision = "empty",
+            var workspaceBinding = new { schemaVersion = 1, uri = "", name = "", revision = chat.WorkspaceRevision ?? "empty",
                 folders = Array.Empty<object>(), capabilities = new { files = false, git = false, search = false, terminal = false } };
             return new { type = "conversationLoaded", requestId, usage = UsageAggregate.ConversationTotals(chat.Turns), conversation = new { schemaVersion = 2,
                 id, chat.Title, chat.CreatedAt, chat.UpdatedAt, chat.Model, messages, hasEarlierMessages = first > 0,

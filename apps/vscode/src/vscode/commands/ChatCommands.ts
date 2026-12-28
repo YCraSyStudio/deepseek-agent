@@ -2,7 +2,11 @@ import * as cp from "node:child_process";
 import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { logError } from "@/shared/logging/Logger";
-import { WebviewProvider } from "@/vscode/webviews/WebviewProvider";
+interface ChatClient {
+  startNewChat(): Promise<void>;
+  setDraft(text: string): Promise<void>;
+  addReferencedFiles(files: ReferencedFilePayload[]): Promise<void>;
+}
 import {
   captureCurrentWorkspaceBinding,
   captureWorkspaceRunSnapshot,
@@ -17,7 +21,7 @@ const MAX_REFERENCE_BYTES = 1024 * 1024;
 
 export function registerChatCommands(
   context: vscode.ExtensionContext,
-  provider: WebviewProvider,
+  provider: ChatClient,
 ): void {
   context.subscriptions.push(
     vscode.commands.registerCommand(
@@ -39,7 +43,7 @@ export function registerChatCommands(
   );
 }
 
-async function addFilesToChat(provider: WebviewProvider, uris: vscode.Uri[]): Promise<void> {
+async function addFilesToChat(provider: ChatClient, uris: vscode.Uri[]): Promise<void> {
   const references: ReferencedFilePayload[] = [];
 
   for (const uri of uris.slice(0, 50)) {
@@ -57,7 +61,7 @@ async function addFilesToChat(provider: WebviewProvider, uris: vscode.Uri[]): Pr
   await provider.addReferencedFiles(references);
 }
 
-async function addActiveSelectionToChat(provider: WebviewProvider): Promise<void> {
+async function addActiveSelectionToChat(provider: ChatClient): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.selection.isEmpty) {
     vscode.window.showInformationMessage(
@@ -113,7 +117,11 @@ async function addActiveSelectionToChat(provider: WebviewProvider): Promise<void
   ]);
 }
 
-async function reviewWorkspaceChanges(provider: WebviewProvider): Promise<void> {
+async function reviewWorkspaceChanges(provider: ChatClient): Promise<void> {
+  if (!vscode.workspace.isTrusted) {
+    await vscode.window.showWarningMessage("Trust the workspace before requesting Git changes.");
+    return;
+  }
   const snapshot = captureWorkspaceRunSnapshot(captureCurrentWorkspaceBinding());
   const localFolders = snapshot.folders.filter((folder) => folder.localPath);
   if (localFolders.length === 0) {
@@ -127,8 +135,8 @@ async function reviewWorkspaceChanges(provider: WebviewProvider): Promise<void> 
     const sections = await Promise.all(
       localFolders.map(async (folder) => {
         const [unstaged, staged] = await Promise.all([
-          runGit(["diff", "--", "."], folder.localPath!),
-          runGit(["diff", "--cached", "--", "."], folder.localPath!),
+          runGit(["diff", "--no-ext-diff", "--no-textconv", "--", "."], folder.localPath!),
+          runGit(["diff", "--no-ext-diff", "--no-textconv", "--cached", "--", "."], folder.localPath!),
         ]);
         const diff = [
           formatDiffSection("Staged changes", staged),
