@@ -35,6 +35,54 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
     private static long Size(Prompt prompt) => 512L + 2L * (prompt.Text.Length + (prompt.Instructions?.Length ?? 0)) +
         (prompt.Files?.Sum(f => 2L * (f.Path.Length + f.Content.Length)) ?? 0);
 
+    public (int Active, int Queued, bool HasPrivate) HistoryState()
+    {
+        lock (gate)
+        {
+            if (owners.Values.Any(channel => channel != events.Channel) ||
+                privateChats.Values.Any(channel => channel != events.Channel))
+                throw new GenerationException("Finish work and resolve private chats in the other window first.");
+            return (active.Count, scheduled.Keys.Sum(id => store.Find(id)!.Pending.Length) - active.Count,
+                privateChats.Count > 0);
+        }
+    }
+
+    public Task PauseForHistoryAsync()
+    {
+        lock (gate)
+        {
+            HistoryState();
+            waiting.Clear();
+            foreach (var id in scheduled.Keys.Except(active.Keys).ToArray())
+            {
+                scheduled.Remove(id);
+                owners.Remove(id);
+                queueBytes.Remove(id);
+            }
+            foreach (var run in active.Values)
+            {
+                run.StopReason = "history_transition";
+                run.Stop.Cancel();
+            }
+            return Task.WhenAll(active.Values.Select(run => run.Work));
+        }
+    }
+
+    public void ResolvePrivateChats(bool save)
+    {
+        lock (gate)
+        {
+            if (scheduled.Count != 0 || privateChats.Values.Any(owner => owner != events.Channel))
+                throw new GenerationException("History state changed.");
+            foreach (var id in privateChats.Keys.ToArray())
+            {
+                if (save) store.Save(store.Find(id)!, true);
+                else store.Delete(id);
+                privateChats.Remove(id);
+            }
+        }
+    }
+
     public Task DrainAsync(CancellationToken ct)
     {
         lock (gate)
@@ -330,7 +378,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                     ContextStart = status == "completed" ? start : chat.ContextStart, UpdatedAt = now }, config.History);
                 events.Publish(channel, new { type = "conversationUsageUpdated", conversationId,
                     usage = UsageAggregate.ConversationTotals(chat.Turns.Append(turn)) });
-                queued = chat.Pending.Length - 1;
+                queued = run.StopReason == "history_transition" ? 0 : chat.Pending.Length - 1;
                 if (queued > 0) queueBytes[conversationId] = chat.Pending.Skip(1).Sum(Size);
             }
             catch (Exception)

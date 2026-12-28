@@ -4,13 +4,28 @@ using YCraSy.Agent.Runtime.Model;
 
 namespace YCraSy.Agent.Runtime.Webview;
 
-public sealed class ProtocolHandler(ConfigService config, GenerationService generations, DraftStore drafts)
+public sealed partial class ProtocolHandler(ConfigService config, GenerationService generations, DraftStore drafts)
 {
     public const int ProtocolVersion = 5;
 
     public async Task HandleAsync(JsonElement message, WebviewHub hub, CancellationToken ct, string? revision)
     {
-        try { await DispatchAsync(message, hub, ct, revision); }
+        try
+        {
+            if (ReadString(message, "type") is "saveConfig" or "resetConfig" or "resolveHistoryTransition"
+                or "sendMessage" or "steerGeneration" or "selectModel" or "chatDraft" or "deleteConversation"
+                or "getConfig" or "deleteConversations" or "consumeRecoveredDraft" or "compactContext")
+            {
+                await admission.WaitAsync(ct);
+                try
+                {
+                    if (!await InterceptHistoryAsync(message, hub, ct))
+                        await DispatchAsync(message, hub, ct, revision);
+                }
+                finally { admission.Release(); }
+            }
+            else await DispatchAsync(message, hub, ct, revision);
+        }
         catch (GenerationException ex) { Reject(message, hub, ex.Message); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or InvalidDataException or KeyNotFoundException or FormatException)
         {
@@ -68,6 +83,7 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
                 break;
             case "getConfig":
                 var snapshot = await config.ReadAsync(ct);
+                RememberHistory(hub.Channel, snapshot.Config);
                 hub.Publish(new Dictionary<string, object?>
                 {
                     ["type"] = "configLoaded",
