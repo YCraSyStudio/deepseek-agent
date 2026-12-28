@@ -7,6 +7,7 @@
     <AssemblyName>YCraSy.Agent.Runtime</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../engine/YCraSy.Agent.Engine.csproj" />
     <Compile Remove="sshRelay/**" />
     <Content Remove="sshRelay/**" />
     <None Remove="sshRelay/**" />

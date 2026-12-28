@@ -1,0 +1,71 @@
+using System.Text;
+
+namespace YCraSy.Agent.Runtime.Model;
+
+public sealed record Prompt(string ClientRequestId, string Text, long QueuedAt, string Model, string Reasoning);
+public sealed record Turn(Prompt Prompt, string GenerationId, string Content, string Status, long FinishedAt);
+public sealed record Conversation(string Id, long CreatedAt, long UpdatedAt, Turn[] Turns, Prompt[] Pending,
+    int ContextStart = 0, int Version = 1)
+{
+    public string Title { get { var line = (Turns.FirstOrDefault()?.Prompt ?? Pending.First()).Text.Split('\n')[0]; return line[..Math.Min(line.Length, 80)]; } }
+    public string Model => Pending.LastOrDefault()?.Model ?? Turns.Last().Prompt.Model;
+    public bool Contains(string request) => Pending.Any(p => p.ClientRequestId == request)
+        || Turns.Any(t => t.Prompt.ClientRequestId == request);
+}
+
+public interface IConversationStore
+{
+    Conversation? Find(string id);
+    IEnumerable<Conversation> List();
+    void Save(Conversation conversation, bool persistent);
+    void Delete(string id);
+}
+
+public interface IGenerationEvents
+{
+    void Publish(object message);
+}
+
+public sealed record ModelSettings(string BaseUrl, string Model, int MaxTokens, double Temperature,
+    double TopP, int Concurrency, bool History, string PermissionMode, bool Thinking, string Reasoning);
+
+public interface IGenerationSettings
+{
+    Task<ModelSettings> ReadSettingsAsync(CancellationToken ct);
+    Task<string?> ReadKeyAsync(string baseUrl, CancellationToken ct);
+}
+
+public sealed record ContextPlan(int Start, int OutputTokens, IReadOnlyList<ChatMessage> Messages)
+{
+    // Conservative UTF-8 estimate. Evict only whole finished turns from the request, never the archive.
+    public static ContextPlan Create(Conversation conversation, Prompt prompt, int requested)
+    {
+        var known = prompt.Model is "deepseek-flash" or "deepseek-v4-pro";
+        var window = known ? 1_000_000 : 128_000;
+        var output = Math.Clamp(requested, 1, known ? 384_000 : 8192);
+        var input = window - output - Math.Max(16_000, window / 20);
+        var size = 32 + Encoding.UTF8.GetByteCount(prompt.Text);
+        if (size > input * .95) throw new GenerationException("The message exceeds the available context.");
+        var start = conversation.Turns.Length;
+        while (start > conversation.ContextStart)
+        {
+            var turn = conversation.Turns[start - 1];
+            if (turn.Status == "completed")
+            {
+                size += 32 + Encoding.UTF8.GetByteCount(turn.Prompt.Text) + Encoding.UTF8.GetByteCount(turn.Content);
+                if (size > input * .8) break;
+            }
+            start--;
+        }
+        List<ChatMessage> messages = [];
+        foreach (var turn in conversation.Turns.Skip(start).Where(t => t.Status == "completed"))
+        {
+            messages.Add(new("user", turn.Prompt.Text));
+            messages.Add(new("assistant", turn.Content));
+        }
+        messages.Add(new("user", prompt.Text));
+        return new(start, output, messages);
+    }
+}
+
+public sealed class GenerationException(string message) : Exception(message);
