@@ -39,6 +39,7 @@ builder.Services.AddHttpClient<IModelClient, DeepSeekClient>().RemoveAllLoggers(
 builder.Services.AddSingleton<IToolBroker, SnapshotToolBroker>();
 builder.Services.AddSingleton<GenerationService>();
 builder.Services.AddSingleton<ProtocolHandler>();
+builder.Services.AddHostedService<EngineLifetime>();
 
 var app = builder.Build();
 var hub = app.Services.GetRequiredService<WebviewHub>();
@@ -130,3 +131,9 @@ async Task PostAsync(HttpContext context)
 }
 
 internal sealed record CredentialImport(string Origin, string? Key);
+
+internal sealed class EngineLifetime(GenerationService generations) : IHostedService
+{
+    public Task StartAsync(CancellationToken ct) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken ct) => generations.DrainAsync(ct);
+}

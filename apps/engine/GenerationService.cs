@@ -7,6 +7,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
 {
     private sealed class Run(Conversation chat, ModelSettings config, string channel)
     {
+        public Task Work = Task.CompletedTask;
         public readonly string Channel = channel;
         public string StopReason = "user_cancelled";
         public readonly string Id = Guid.NewGuid().ToString("N");
@@ -27,6 +28,27 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
     private readonly Dictionary<(string Channel, string Request), string> admissions = [];
     private readonly Queue<(string Channel, string Request)> admissionOrder = [];
     private int limit = 1;
+    private bool stopping;
+    private readonly Dictionary<string, long> queueBytes = [];
+    private const long QueueBudget = 64L * 1024 * 1024;
+
+    private static long Size(Prompt prompt) => 512L + 2L * prompt.Text.Length +
+        (prompt.Files?.Sum(f => 2L * (f.Path.Length + f.Content.Length)) ?? 0);
+
+    public Task DrainAsync(CancellationToken ct)
+    {
+        lock (gate)
+        {
+            stopping = true;
+            waiting.Clear();
+            foreach (var run in active.Values)
+            {
+                run.StopReason = "shutdown";
+                run.Stop.Cancel();
+            }
+            return Task.WhenAll(active.Values.Select(run => run.Work)).WaitAsync(ct);
+        }
+    }
 
     public async Task SubmitAsync(string? id, string requestId, string text, string? model, string? reasoning, TextSnapshot[] files, CancellationToken ct, string? steer = null)
     {
@@ -40,6 +62,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         lock (gate)
         {
             ct.ThrowIfCancellationRequested();
+            if (stopping) throw new GenerationException("The service is shutting down.");
             var token = (events.Channel, requestId);
             if (admissions.TryGetValue(token, out var previous))
             {
@@ -73,7 +96,11 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             }
             Prompt[] pending = interrupted == null ? [.. chat.Pending, prompt] : [chat.Pending[0], prompt, .. chat.Pending.Skip(1)];
             chat = chat with { Pending = pending, UpdatedAt = now, Provider = config.BaseUrl };
+            var bytes = pending.Sum(Size);
+            if (queueBytes.Values.Sum() - queueBytes.GetValueOrDefault(chat.Id) + bytes > QueueBudget)
+                throw new GenerationException("Queued conversation data exceeds the account limit.");
             store.Save(chat, config.History);
+            queueBytes[chat.Id] = bytes;
             admissions[token] = chat.Id;
             admissionOrder.Enqueue(token);
             if (admissionOrder.Count > 4096) admissions.Remove(admissionOrder.Dequeue());
@@ -96,7 +123,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
 
     private void Pump()
     {
-        while (active.Count < limit && waiting.TryDequeue(out var id))
+        while (!stopping && active.Count < limit && waiting.TryDequeue(out var id))
         {
             Conversation chat;
             try { chat = store.Find(id) ?? throw new InvalidDataException(); }
@@ -104,6 +131,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             {
                 events.Publish(owners[id], new { type = "streamError", generationId = "", conversationId = id,
                     error = "Cannot read the queued conversation." });
+                queueBytes.Remove(id);
                 scheduled.Remove(id);
                 owners.Remove(id);
                 continue;
@@ -114,7 +142,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 chat.Pending[0].ClientRequestId });
             events.Publish(owners[id], new { type = "showTyping", conversationId = id, generationId = run.Id });
             Activity(run, "running", chat.Pending.Length - 1);
-            _ = Task.Run(() => ExecuteAsync(run));
+            run.Work = Task.Run(() => ExecuteAsync(run));
         }
     }
 
@@ -242,18 +270,19 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
 
         lock (gate)
         {
-            var status = ct.IsCancellationRequested ? "cancelled" : error == null ? "completed" : "error";
+            var status = stopping ? "interrupted" : ct.IsCancellationRequested ? "cancelled" : error == null ? "completed" : "error";
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             var queued = 0;
             try
             {
                 var chat = store.Find(conversationId)!;
-                var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now, run.Results.ToArray(), status == "cancelled" ? run.StopReason : null, usage);
+                var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now, run.Results.ToArray(), status is "cancelled" or "interrupted" ? run.StopReason : null, usage);
                 store.Save(chat with { Turns = [.. chat.Turns, turn], Pending = chat.Pending[1..],
                     Partial = null, PartialId = null,
                     Compactions = chat.Compactions + (status == "completed" && start > chat.ContextStart ? 1 : 0),
                     ContextStart = status == "completed" ? start : chat.ContextStart, UpdatedAt = now }, config.History);
                 queued = chat.Pending.Length - 1;
+                if (queued > 0) queueBytes[conversationId] = chat.Pending.Skip(1).Sum(Size);
             }
             catch (Exception)
             {
@@ -266,9 +295,13 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             else scheduled.Remove(conversationId);
             if (status == "error") events.Publish(channel, new { type = "streamError", generationId, conversationId, error });
             else events.Publish(channel, new { type = "streamDone", generationId, conversationId, status,
-                finish_reason = finish, generationStopReason = status == "cancelled" ? run.StopReason : null });
+                finish_reason = finish, generationStopReason = status is "cancelled" or "interrupted" ? run.StopReason : null });
             Activity(run, queued > 0 ? "queued" : "settled", queued);
-            if (queued == 0) owners.Remove(conversationId);
+            if (queued == 0)
+            {
+                owners.Remove(conversationId);
+                queueBytes.Remove(conversationId);
+            }
             Pump();
         }
     }
