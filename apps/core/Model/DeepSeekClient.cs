@@ -24,6 +24,7 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
         {
             ["model"] = model,
             ["stream"] = true,
+            ["stream_options"] = new { include_usage = true },
             ["thinking"] = new { type = thinking ? "enabled" : "disabled" },
             ["max_tokens"] = maxTokens,
             ["messages"] = messages.Select(message =>
@@ -119,6 +120,21 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
         {
             if (document.RootElement.TryGetProperty("error", out _))
                 throw new GenerationException("Provider stream reported an error.");
+            if (document.RootElement.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
+            {
+                static int? Count(JsonElement value, string key) =>
+                    value.TryGetProperty(key, out var number) && number.ValueKind == JsonValueKind.Number &&
+                    number.TryGetInt32(out var result) && result >= 0 ? result : null;
+                if (Count(usage, "prompt_tokens") is int input && Count(usage, "completion_tokens") is int output &&
+                    Count(usage, "total_tokens") is int total)
+                {
+                    var reasoning = Count(usage, "reasoning_tokens");
+                    if (usage.TryGetProperty("completion_tokens_details", out var details) && details.ValueKind == JsonValueKind.Object)
+                        reasoning ??= Count(details, "reasoning_tokens");
+                    yield return new("usage", "", Usage: new(input, output, total, reasoning,
+                        Count(usage, "prompt_cache_hit_tokens"), Count(usage, "prompt_cache_miss_tokens")));
+                }
+            }
             if (!document.RootElement.TryGetProperty("choices", out var choices) ||
                 choices.ValueKind != JsonValueKind.Array ||
                 choices.GetArrayLength() == 0)

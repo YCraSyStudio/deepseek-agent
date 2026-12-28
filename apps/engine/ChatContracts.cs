@@ -2,7 +2,7 @@ namespace YCraSy.Agent.Runtime.Model;
 
 public sealed record ChatMessage(string Role, string Content, string? Reasoning = null, ToolCall[]? Calls = null, string? CallId = null);
 
-public sealed record ChatDelta(string Kind, string Content, ToolCall? Call = null);
+public sealed record ChatDelta(string Kind, string Content, ToolCall? Call = null, TokenCounts? Usage = null);
 
 public sealed record ChatCompletion(string Content, string? Reasoning, string? FinishReason);
 

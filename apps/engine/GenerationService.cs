@@ -142,6 +142,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         string? finish = null;
         string? error = null;
         var start = run.Chat.ContextStart;
+        var usage = new UsageAggregate { Model = prompt.Model,
+            OfficialEndpoint = config.BaseUrl is "https://api.deepseek.com" or "https://api.deepseek.com/v1" or "https://api.deepseek.com/beta" };
         try
         {
             var plan = ContextPlan.Create(run.Chat, prompt, config.MaxTokens);
@@ -175,6 +177,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 var answer = new StringBuilder();
                 List<ToolCall> calls = [];
                 finish = null;
+                TokenCounts? counts = null;
                 if (messages.Sum(m => (long)Encoding.UTF8.GetByteCount(m.Content) +
                     Encoding.UTF8.GetByteCount(m.Reasoning ?? "") + 32) + tools.Length * 1024 > plan.HardLimit)
                     throw new GenerationException("Tool continuation exceeded the available context.");
@@ -182,6 +185,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                     config.Temperature, config.TopP, plan.OutputTokens, prompt.Reasoning != "off", prompt.Reasoning, tools, ct))
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (delta.Usage is { } tokens) { counts = tokens; continue; }
                     if (delta.Kind == "finish") { finish = delta.Content; continue; }
                     if (delta.Call is { } call)
                     {
@@ -208,6 +212,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                             eventId = $"{generationId}-{run.Timeline.Count}", eventType = delta.Kind, delta.Content });
                     }
                 }
+                usage.Record(round, counts);
+                events.Publish(channel, new { type = "assistantUsageUpdated", generationId, conversationId, usage });
                 if (calls.Count == 0) break;
                 if (finish != "tool_calls" || round == 8)
                     throw new GenerationException("Invalid or excessive tool rounds.");
@@ -240,7 +246,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             try
             {
                 var chat = store.Find(conversationId)!;
-                var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now, run.Results.ToArray(), status == "cancelled" ? run.StopReason : null);
+                var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now, run.Results.ToArray(), status == "cancelled" ? run.StopReason : null, usage);
                 store.Save(chat with { Turns = [.. chat.Turns, turn], Pending = chat.Pending[1..],
                     Partial = null, PartialId = null,
                     Compactions = chat.Compactions + (status == "completed" && start > chat.ContextStart ? 1 : 0),
@@ -362,7 +368,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             var first = Math.Max(0, end - 50);
             var messages = chat.Turns[first..end].SelectMany(t => new object[] { User(t.Prompt),
                 new { id = t.GenerationId, generationId = t.GenerationId, role = "assistant",
-                    content = t.Content, toolCalls = (t.Results ?? []).Select(ToolView).ToArray(), generationStatus = t.Status, generationStopReason = t.StopReason, createdAt = t.FinishedAt } }).ToArray();
+                    content = t.Content, t.Usage, toolCalls = (t.Results ?? []).Select(ToolView).ToArray(), generationStatus = t.Status, generationStopReason = t.StopReason, createdAt = t.FinishedAt } }).ToArray();
             var next = first > 0 ? first.ToString() : null;
             if (cursor != null) return new { type = "conversationPageLoaded", id, requestId, messages,
                 hasEarlierMessages = first > 0, cursor = next };
