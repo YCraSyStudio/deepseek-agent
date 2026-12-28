@@ -10,7 +10,7 @@ internal static class WindowsSnapshotPaths
 
         foreach (var part in path.Split('/'))
         {
-            if (part.EndsWith(' ') || part.EndsWith('.') ||
+            if (part.EndsWith(' ') || part.EndsWith('.') || part.Contains('~') ||
                 part.IndexOfAny(['<', '>', '"', '|', '?', '*']) >= 0)
                 throw new ArgumentException("Invalid Windows snapshot path.");
 

@@ -1,4 +1,4 @@
-# Windows MXC backend (initial, execution only)
+# Windows MXC backend and native file broker (initial)
 
 This optional .NET 10 project implements the existing ILocalSandbox command
 contract using the official Microsoft.Mxc.Sdk 1.3.0 V1 API. The common library
@@ -11,7 +11,7 @@ use the appropriate Windows RID when eventually publishing.
 The host adapter creates a new private directory with an explicit user/System
 ACL; authorized file bytes are materialized as new files (not as links or live
 workspace mounts). Names are checked for Windows reserved device names, trailing
-space/dot, invalid characters, ADS syntax, and case-insensitive collisions.
+space/dot, alias-like tildes, invalid characters, ADS syntax, and case-insensitive collisions.
 The only writable grants are the copy and private temporary directory. The
 request explicitly denies the real host user profile, control directory and
 selected system/public data locations. BaseContainer's documented child-grant
@@ -55,13 +55,50 @@ MXC's Required host telemetry is independent of the compatibility
 must not be confused with the native SDK's diagnostics. Do not silently enable
 the adapter for an operator who has not acknowledged that limitation.
 
-Initial execution accepts explicit copied inputs and returns only command
-diagnostics and exit status; requests for output artifacts are rejected before
-launch. A Windows descriptor/reparse-point-safe file broker and artifact
-capture, revisioned host writer, richer toolchain grants, and hard process/
-memory/disk quotas remain separate tasks. This module has not executed a
-single native Windows process during development on Linux. No macOS
-implementation or tests are included.
+## Windows file capture and revisioned import
+
+Inject WindowsWorkspaceFileAccess into the shared WorkspaceFileBroker alongside
+the authorized WindowsMxcSandbox. The provider implements the common
+IWorkspaceFileAccess/IWorkspaceRoot contract; Linux remains the default
+provider on its own platform. Windows files are now captured only after MXC
+reports successful command exit and its process handle is disposed.
+
+Only local fixed NTFS drives are accepted by the initial native provider.
+It opens the drive root and then the approved path one validated component
+at a time using NtCreateFile relative to a held directory handle. Intermediate
+handles are retained without delete sharing; each open requests final-component
+reparse-point handling, rejects returned reparse/offline/recall objects and
+checks the normalized canonical component name. The provider requests
+OBJ_DONT_REPARSE as an extra protection, and does not rely on that flag alone:
+one component per request plus an inspected, retained directory handle limits
+intermediate reparse traversal. If the flags or filesystem are unsupported
+the operation fails, without a string-path fallback. Conventional short aliases
+(with tildes) and nonmatching canonical names are refused.
+
+Regular files are opened sharing read only, checked with
+GetFileInformationByHandleEx (file ID, volume serial, size, link count,
+change/last-write time and attributes), and rejected for multiple hard links,
+a different volume, non-regular objects or excessive size. The same handle
+is read and rechecked, and the original relative name and root are resolved
+again before returning bytes. Contention during capture may refuse a file
+rather than return partial or stale bytes.
+
+The common broker checks Windows file identities and SHA-256 revisions before
+and after execution, and returns reviewable create/replace/delete proposals.
+Artifacts must be explicitly requested; any unsafe or oversized artifact
+invalidates the entire capture. Input/output names are compared
+case-insensitively. A real project write still requires an atomic versioned
+writer in the ASP.NET/editor integration, as on Linux. No direct writes
+or blind replay are introduced. This is not a guarantee against a malicious
+same-user host process, unsupported NTFS features, or external changes after
+validation.
+
+Native Windows command execution, directory-relative API behavior and NTFS
+reparse/locking semantics have not been tested on a Windows machine; the
+cross-platform build only establishes managed compilation. The adapter stays
+disabled by default. Revisioned host writer, richer toolchain grants and hard
+process/memory/disk quotas remain separate work. No macOS implementation or
+tests are included.
 
 ## Build
 

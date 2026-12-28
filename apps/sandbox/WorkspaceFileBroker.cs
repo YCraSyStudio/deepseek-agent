@@ -1,4 +1,3 @@
-using Microsoft.Win32.SafeHandles;
 using System.Security.Cryptography;
 
 namespace YCraSy.Agent.Sandbox;
@@ -11,21 +10,25 @@ public sealed class WorkspaceFileBroker
 {
     private readonly string workspace;
     private readonly ILocalSandbox sandbox;
+    private readonly IWorkspaceFileAccess fileAccess;
+    private StringComparer Comparer => fileAccess.PathComparer;
     private readonly Guid issuer = Guid.NewGuid();
     private const int MaxFileBytes = 64 * 1024 * 1024;
 
-    public WorkspaceFileBroker(string approvedWorkspace, ILocalSandbox sandbox)
+    public WorkspaceFileBroker(string approvedWorkspace, ILocalSandbox sandbox,
+        IWorkspaceFileAccess? fileAccess = null)
     {
         ArgumentNullException.ThrowIfNull(sandbox);
         ArgumentException.ThrowIfNullOrWhiteSpace(approvedWorkspace);
         if (!Path.IsPathFullyQualified(approvedWorkspace))
             throw new ArgumentException("The approved workspace must be an absolute path.");
 
-        workspace = Path.GetFullPath(approvedWorkspace);
+        workspace = Path.TrimEndingDirectorySeparator(Path.GetFullPath(approvedWorkspace));
         if (workspace == Path.GetPathRoot(workspace))
             throw new ArgumentException("The filesystem root cannot be a workspace.");
 
         this.sandbox = sandbox;
+        this.fileAccess = fileAccess ?? new LinuxWorkspaceFileAccess();
     }
 
     /// <summary>
@@ -37,32 +40,32 @@ public sealed class WorkspaceFileBroker
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
-        if (!LinuxSeccomp.IsSupported)
+        if (!fileAccess.IsSupported)
             return Unavailable("A secure workspace backend is not implemented for this platform.");
 
         var limits = command.Limits;
         ValidateLimits(limits);
         var inputs = NormalizeUnique(command.InputPaths, limits.MaxSnapshotFiles);
         var outputs = NormalizeUnique(command.OutputPaths, limits.MaxSnapshotFiles);
-        var paths = inputs.Union(outputs, StringComparer.Ordinal).ToArray();
+        var paths = inputs.Union(outputs, Comparer).ToArray();
         if (paths.Length > limits.MaxSnapshotFiles)
             throw new ArgumentException("Too many workspace paths.");
 
-        var inputSet = inputs.ToHashSet(StringComparer.Ordinal);
-        var revisions = new Dictionary<string, FileRevision>(StringComparer.Ordinal);
+        var inputSet = inputs.ToHashSet(Comparer);
+        var revisions = new Dictionary<string, WorkspaceFileRevision>(Comparer);
         var files = new List<SandboxFile>();
         long remaining = limits.MaxSnapshotBytes;
         SandboxResult? result = null;
         try
         {
-            using var root = LinuxFileReader.OpenRoot(workspace);
-            var identity = LinuxFileReader.ReadIdentity(root);
+            using var root = fileAccess.OpenRoot(workspace);
+            var identity = root.Identity;
 
             // Output paths that exist must be included in the input snapshot. This
             // prevents the agent from replacing a file it was never allowed to read.
             foreach (var path in paths)
             {
-                var file = await LinuxFileReader.ReadAsync(root, path,
+                var file = await root.ReadAsync(path,
                     Math.Min(remaining, MaxFileBytes), cancellationToken);
                 revisions.Add(path, file.Revision);
                 remaining -= file.Bytes?.Length ?? 0;
@@ -71,7 +74,7 @@ public sealed class WorkspaceFileBroker
                     if (file.Bytes is null)
                         return Conflict(null, [path], "An authorized input is missing.");
 
-                    var executable = (file.Revision.Identity!.Mode & 0x49) != 0;
+                    var executable = file.Revision.Identity!.Executable;
                     files.Add(new SandboxFile(path, file.Bytes, executable));
                 }
                 else if (file.Revision.Exists)
@@ -128,12 +131,12 @@ public sealed class WorkspaceFileBroker
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        if (plan.Issuer != issuer || !LinuxSeccomp.IsSupported)
+        if (plan.Issuer != issuer || !fileAccess.IsSupported)
             return new(false, [], "Import plan is not bound to this workspace broker.");
 
         try
         {
-            using var root = LinuxFileReader.OpenRoot(workspace);
+            using var root = fileAccess.OpenRoot(workspace);
             var conflicts = await CheckRevisionsAsync(root, plan.Root, plan.Revisions,
                 plan.MaxBytes, cancellationToken);
             return conflicts.Count == 0
@@ -182,13 +185,13 @@ public sealed class WorkspaceFileBroker
     }
 
     private IReadOnlyList<string> CheckIdentities(
-        SafeFileHandle root,
-        FileIdentity originalRoot,
-        Dictionary<string, FileRevision> revisions,
+        IWorkspaceRoot root,
+        WorkspaceFileIdentity originalRoot,
+        Dictionary<string, WorkspaceFileRevision> revisions,
         CancellationToken cancellationToken)
     {
-        if (!SameRootIdentity(originalRoot, LinuxFileReader.ReadIdentity(root)) ||
-            !LinuxFileReader.SameRoot(root, workspace))
+        if (!SameRootIdentity(originalRoot, root.Identity) ||
+            !root.IsCurrentRoot())
             return ["."];
 
         var conflicts = new List<string>();
@@ -197,7 +200,7 @@ public sealed class WorkspaceFileBroker
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                if (!LinuxFileReader.HasSameIdentity(root, path, revision))
+                if (!root.HasSameIdentity(path, revision))
                     conflicts.Add(path);
             }
             catch (IOException)
@@ -206,16 +209,16 @@ public sealed class WorkspaceFileBroker
             }
         }
 
-        if (!LinuxFileReader.SameRoot(root, workspace))
+        if (!root.IsCurrentRoot())
             return ["."];
 
         return conflicts;
     }
 
     private async Task<IReadOnlyList<string>> CheckRevisionsAsync(
-        SafeFileHandle root,
-        FileIdentity originalRoot,
-        Dictionary<string, FileRevision> revisions,
+        IWorkspaceRoot root,
+        WorkspaceFileIdentity originalRoot,
+        Dictionary<string, WorkspaceFileRevision> revisions,
         long maxBytes,
         CancellationToken cancellationToken)
     {
@@ -230,7 +233,7 @@ public sealed class WorkspaceFileBroker
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                var file = await LinuxFileReader.ReadAsync(root, path,
+                var file = await root.ReadAsync(path,
                     Math.Min(remaining, MaxFileBytes), cancellationToken);
                 remaining -= file.Bytes?.Length ?? 0;
                 if (file.Revision != revision)
@@ -243,19 +246,19 @@ public sealed class WorkspaceFileBroker
         }
 
         var after = CheckIdentities(root, originalRoot, revisions, cancellationToken);
-        return conflicts.Union(after, StringComparer.Ordinal).ToArray();
+        return conflicts.Union(after, Comparer).ToArray();
     }
 
-    private static IReadOnlyList<WorkspaceEdit> BuildEdits(
+    private IReadOnlyList<WorkspaceEdit> BuildEdits(
         string[] outputPaths,
-        Dictionary<string, FileRevision> revisions,
+        Dictionary<string, WorkspaceFileRevision> revisions,
         IReadOnlyList<SandboxArtifact> artifacts,
         int maxBytes)
     {
         if (artifacts.Count != outputPaths.Length)
             throw new IOException("Sandbox returned an incomplete capture set.");
 
-        var expected = outputPaths.ToHashSet(StringComparer.Ordinal);
+        var expected = outputPaths.ToHashSet(Comparer);
         var edits = new List<WorkspaceEdit>();
         long remaining = maxBytes;
         foreach (var artifact in artifacts)
@@ -288,13 +291,13 @@ public sealed class WorkspaceFileBroker
         return edits.AsReadOnly();
     }
 
-    private static string[] NormalizeUnique(IReadOnlyList<string> paths, int maxCount)
+    private string[] NormalizeUnique(IReadOnlyList<string> paths, int maxCount)
     {
         if (paths.Count > maxCount)
             throw new ArgumentException("Too many workspace paths.");
 
-        var names = paths.Select(path => SnapshotPaths.Normalize(path)).ToArray();
-        if (names.Distinct(StringComparer.Ordinal).Count() != names.Length)
+        var names = paths.Select(fileAccess.NormalizeRelativePath).ToArray();
+        if (names.Distinct(Comparer).Count() != names.Length)
             throw new ArgumentException("Duplicate workspace paths.");
 
         return names;
@@ -308,9 +311,8 @@ public sealed class WorkspaceFileBroker
             throw new ArgumentOutOfRangeException(nameof(limits), "Unsupported workspace limits.");
     }
 
-    private static bool SameRootIdentity(FileIdentity left, FileIdentity right) =>
-        left.Inode == right.Inode && left.DeviceMajor == right.DeviceMajor &&
-        left.DeviceMinor == right.DeviceMinor && left.Mount == right.Mount;
+    private static bool SameRootIdentity(WorkspaceFileIdentity left, WorkspaceFileIdentity right) =>
+        left.StableId == right.StableId;
 
     private static WorkspaceExecution Conflict(SandboxResult? result,
         IReadOnlyList<string> paths, string detail) =>

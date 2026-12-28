@@ -104,8 +104,10 @@ output paths. It must not expose the broker or its root selection to the model.
   writer is Unknown. Reconcile the operation ID with the editor before
   retrying; do not blindly repeat an editing operation.
 
-The broker currently requires Linux x64/ARM64 with openat2, statx mount ID
-and procfs support. It fails closed if resolution or metadata is unavailable.
+The default Linux provider requires x64/ARM64 with openat2, statx mount ID
+and procfs support. The shared broker also accepts the optional Windows
+provider in apps/sandbox.windows; both fail closed if resolution or metadata
+is unavailable.
 The authorized root must not use symlink components. The caller must enforce
 content eligibility and permissions before passing names; name filtering
 does not detect every secret. Host processes outside the sandbox remain a
@@ -115,8 +117,8 @@ the separately versioned writer is required to close the apply-time race.
 
 The broker accepts only explicit bounded files (no recursive traversal);
 each is capped at 64 MiB with an aggregate input budget of at most 512 MiB.
-It does not grant network, execute on macOS/Windows or mutate the live
-workspace. Native validation and the real client-side versioned writer are
+It does not grant network or mutate the live workspace. Native validation
+of both providers and the real client-side versioned writer are
 still required before switching the production extension to this path.
 
 ## Integration shape
@@ -144,7 +146,8 @@ User confirmation and technical isolation remain separate.
   process teardown; separate native validation.
 - Windows: the optional [MXC backend](../sandbox.windows/README.md) now
   compiles as an independent project. It is not enabled by default and
-  still requires native Windows validation and a secure Windows file broker.
+  still requires native Windows validation; the handle-based Windows file
+  provider is compiled but not yet qualified.
   Restricted token + ACL is not a valid alternative without enforcing the
   requested filesystem/network guarantees. Never downgrade silently.
 - Unsupported backends currently return `Unavailable` without executing.

@@ -83,10 +83,6 @@ public sealed class WindowsMxcSandbox(bool enableNativeBackend = false,
         SandboxRequest request, CancellationToken cancellationToken)
     {
         Validate(request);
-        if (request.CapturePaths.Count != 0)
-            return Result(SandboxStatus.Unavailable,
-                "Windows handle-based artifact capture is not implemented. No command was started.");
-
         if (cancellationToken.IsCancellationRequested)
             return Result(SandboxStatus.Cancelled, "Cancelled before setup.");
 
@@ -200,6 +196,15 @@ public sealed class WindowsMxcSandbox(bool enableNativeBackend = false,
                 }
             };
 
+            // Verify that the copy can be opened through the secure native reader
+            // before starting a command that expects artifacts.
+            if (request.CapturePaths.Count != 0)
+            {
+                using var captureRoot = new WindowsWorkspaceFileAccess().OpenRoot(workspace);
+                if (!captureRoot.IsCurrentRoot())
+                    return Result(SandboxStatus.Unavailable, "Secure artifact root is unavailable.");
+            }
+
             ct.ThrowIfCancellationRequested();
             var probe = MxcContainer.Probe(native);
             if (probe.Error is not null || probe.NeedsDaclAugmentation != false ||
@@ -219,6 +224,24 @@ public sealed class WindowsMxcSandbox(bool enableNativeBackend = false,
             }
 
             retain = false;
+            if (outcome.Status == SandboxStatus.Completed && outcome.ExitCode == 0 &&
+                request.CapturePaths.Count != 0)
+            {
+                try
+                {
+                    var artifacts = await CaptureArtifactsAsync(workspace, request, ct);
+                    outcome = outcome with { Artifacts = artifacts };
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+                    EntryPointNotFoundException or DllNotFoundException or PlatformNotSupportedException)
+                {
+                    outcome = outcome with
+                    {
+                        Status = SandboxStatus.Failed, Artifacts = [],
+                        Diagnostic = "Secure Windows artifact capture rejected; no files returned."
+                    };
+                }
+            }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -249,6 +272,35 @@ public sealed class WindowsMxcSandbox(bool enableNativeBackend = false,
         }
 
         return outcome!;
+    }
+
+    private static async Task<IReadOnlyList<SandboxArtifact>> CaptureArtifactsAsync(
+        string workspace, SandboxRequest request, CancellationToken ct)
+    {
+        var provider = new WindowsWorkspaceFileAccess();
+        using var root = provider.OpenRoot(workspace);
+        long remaining = request.Limits.MaxArtifactBytes;
+        var artifacts = new List<SandboxArtifact>();
+        var revisions = new Dictionary<string, WorkspaceFileRevision>(provider.PathComparer);
+        foreach (var requested in request.CapturePaths)
+        {
+            var path = provider.NormalizeRelativePath(requested);
+            var file = await root.ReadAsync(path, remaining, ct);
+            remaining -= file.Bytes?.Length ?? 0;
+            revisions.Add(path, file.Revision);
+            artifacts.Add(new(path, file.Bytes, file.Revision.Exists));
+        }
+
+        foreach (var (path, revision) in revisions)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!root.HasSameIdentity(path, revision))
+                throw new IOException("Windows artifact changed after capture.");
+        }
+
+        if (!root.IsCurrentRoot())
+            throw new IOException("Windows artifact root changed after capture.");
+        return artifacts.AsReadOnly();
     }
 
     private static async Task<SandboxResult> ObserveAsync(MxcProcess process, IsolationTier tier,
@@ -369,7 +421,9 @@ public sealed class WindowsMxcSandbox(bool enableNativeBackend = false,
             limits.MaxOutputBytes is < 1 or > 16 * 1024 * 1024 ||
             limits.MaxSnapshotFiles is < 1 or > 250_000 ||
             limits.MaxSnapshotBytes is < 1 or > 512L * 1024 * 1024 ||
+            limits.MaxArtifactBytes is < 1 or > 64 * 1024 * 1024 ||
             request.Files.Count > limits.MaxSnapshotFiles ||
+            request.CapturePaths.Count > limits.MaxSnapshotFiles ||
             request.Arguments.Count > 4096 ||
             request.Arguments.Any(arg => arg.Length > 32768 || arg.Contains('\0')))
             throw new ArgumentException("Invalid Windows sandbox limits.");
@@ -386,6 +440,11 @@ public sealed class WindowsMxcSandbox(bool enableNativeBackend = false,
             if (bytes > limits.MaxSnapshotBytes)
                 throw new ArgumentException("Snapshot byte limit exceeded.");
         }
+        var captures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in request.CapturePaths)
+            if (!captures.Add(WindowsSnapshotPaths.Normalize(path)))
+                throw new ArgumentException("Duplicate Windows capture path.");
+
         foreach (var name in names)
         {
             var parent = name;

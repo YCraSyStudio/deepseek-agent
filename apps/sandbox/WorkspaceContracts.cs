@@ -56,8 +56,8 @@ public interface IWorkspaceVersionedWriter
 public sealed class WorkspaceImportPlan
 {
     private int claimed;
-    internal WorkspaceImportPlan(Guid issuer, FileIdentity root,
-        Dictionary<string, FileRevision> revisions, IReadOnlyList<WorkspaceEdit> edits, long maxBytes)
+    internal WorkspaceImportPlan(Guid issuer, WorkspaceFileIdentity root,
+        Dictionary<string, WorkspaceFileRevision> revisions, IReadOnlyList<WorkspaceEdit> edits, long maxBytes)
     {
         Issuer = issuer;
         Root = root;
@@ -69,8 +69,8 @@ public sealed class WorkspaceImportPlan
     }
 
     internal Guid Issuer { get; }
-    internal FileIdentity Root { get; }
-    internal Dictionary<string, FileRevision> Revisions { get; }
+    internal WorkspaceFileIdentity Root { get; }
+    internal Dictionary<string, WorkspaceFileRevision> Revisions { get; }
     internal long MaxBytes { get; }
 
     public Guid OperationId { get; } = Guid.NewGuid();

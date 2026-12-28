@@ -7,15 +7,13 @@ namespace YCraSy.Agent.Sandbox;
 internal sealed record FileIdentity(
     ulong Inode, uint DeviceMajor, uint DeviceMinor, ulong Mount,
     ushort Mode, uint Owner, uint Group, uint Links, ulong Size,
-    long ChangeSeconds, uint ChangeNanoseconds, long ModifySeconds, uint ModifyNanoseconds);
-
-internal sealed record FileRevision(FileIdentity? Identity, string? Sha256)
+    long ChangeSeconds, uint ChangeNanoseconds, long ModifySeconds, uint ModifyNanoseconds)
 {
-    internal static readonly FileRevision Missing = new(null, null);
-    internal bool Exists => Identity is not null;
+    internal WorkspaceFileIdentity ToWorkspaceIdentity() => new(
+        FormattableString.Invariant($"linux:{DeviceMajor:x}:{DeviceMinor:x}:{Mount:x}:{Inode:x}"),
+        FormattableString.Invariant($"{Mode:x}:{Owner:x}:{Group:x}:{Links:x}:{Size:x}:{ChangeSeconds}:{ChangeNanoseconds}:{ModifySeconds}:{ModifyNanoseconds}"),
+        checked((long)Size), (Mode & 0x49) != 0);
 }
-
-internal sealed record FileRead(byte[]? Bytes, FileRevision Revision);
 
 internal static class LinuxFileReader
 {
@@ -77,7 +75,7 @@ internal static class LinuxFileReader
             expected.DeviceMinor == actual.DeviceMinor && expected.Mount == actual.Mount;
     }
 
-    internal static async Task<FileRead> ReadAsync(
+    internal static async Task<WorkspaceFileRead> ReadAsync(
         SafeFileHandle root,
         string relativePath,
         long maxBytes,
@@ -88,7 +86,7 @@ internal static class LinuxFileReader
         using var pathHandle = OpenRelative(root, relativePath,
             OpenPath | OpenNoFollow | OpenCloseOnExec, ResolveBeneath | NoCrossMount);
         if (pathHandle is null)
-            return new(null, FileRevision.Missing);
+            return new(null, WorkspaceFileRevision.Missing);
 
         // Inspect the object before opening it for data access. This prevents
         // opening an untrusted FIFO/device or following a symlink.
@@ -118,14 +116,14 @@ internal static class LinuxFileReader
         if (namedAgain is null || ReadIdentity(namedAgain) != expected)
             throw new IOException("File path changed while reading: " + relativePath);
 
-        return new(data, new(expected, Convert.ToHexString(SHA256.HashData(data))));
+        return new(data, new(expected.ToWorkspaceIdentity(), Convert.ToHexString(SHA256.HashData(data))));
     }
 
-    internal static bool HasSameIdentity(SafeFileHandle root, string path, FileRevision revision)
+    internal static bool HasSameIdentity(SafeFileHandle root, string path, WorkspaceFileRevision revision)
     {
         using var handle = OpenRelative(root, SnapshotPaths.Normalize(path),
             OpenPath | OpenNoFollow | OpenCloseOnExec, ResolveBeneath | NoCrossMount);
-        return handle is null ? !revision.Exists : ReadIdentity(handle) == revision.Identity;
+        return handle is null ? !revision.Exists : ReadIdentity(handle).ToWorkspaceIdentity() == revision.Identity;
     }
 
     private static void RequireRegular(FileIdentity identity, long maxBytes, string path)
