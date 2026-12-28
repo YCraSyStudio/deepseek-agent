@@ -19,6 +19,8 @@ builder.Services.AddSingleton<ConfigService>();
 builder.Services.AddSingleton<IGenerationEvents>(sp => sp.GetRequiredService<WebviewHub>());
 builder.Services.AddSingleton<IGenerationSettings, GenerationSettings>();
 builder.Services.AddSingleton<IConversationStore, ConversationStore>();
+builder.Services.AddHttpClient("provider").RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddHttpClient<IModelClient, DeepSeekClient>().RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddSingleton<GenerationService>();
@@ -44,6 +46,7 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.MapMethods("/api/provider", ["GET", "POST", "DELETE"], ProviderTransport.ForwardAsync);
 app.MapPost("/api/credentials/{operation}", async (string operation, HttpContext context, SecretStore secrets) =>
 {
     if (context.Request.Headers.ContainsKey("Origin") || context.Request.Headers["X-YcraSy-Client"] != "extension" || !context.Request.HasJsonContentType())
@@ -54,10 +57,10 @@ app.MapPost("/api/credentials/{operation}", async (string operation, HttpContext
         !string.IsNullOrEmpty(uri.UserInfo))
         return Results.BadRequest();
     context.Response.Headers.CacheControl = "no-store";
-    if (operation == "get")
+    if (operation == "status")
     {
         var key = await secrets.ReadAsync(input.Origin, context.RequestAborted);
-        return key is null ? Results.NoContent() : Results.Text(key);
+        return key is null ? Results.NoContent() : Results.Ok(new { configured = true });
     }
     if (operation == "delete")
     {

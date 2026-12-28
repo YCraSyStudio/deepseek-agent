@@ -1,3 +1,4 @@
+import { runtimeCredential } from "@/infrastructure/deepseek/client/RuntimeTransport";
 import type * as vscode from "vscode";
 import { getApiOrigin } from "@/shared/security/ApiOrigin";
 import { API_CREDENTIALS_SECRET_KEY, API_KEY_SECRET_KEY } from "@/shared/constants";
@@ -65,7 +66,7 @@ export class SecretsManager {
       const legacy = credentials.byOrigin[origin];
       const marker = "backendCredentialImported:" + origin;
       const managed = context.globalState?.get<boolean>(marker);
-      const operation = legacy ? "import" : "get";
+      const operation = legacy ? "import" : "status";
       const result = await backendCredential(
         context,
         operation,
@@ -84,7 +85,7 @@ export class SecretsManager {
         delete credentials.byOrigin[origin];
         await context.secrets.store(API_CREDENTIALS_SECRET_KEY, JSON.stringify(credentials));
       }
-      key = operation === "import" ? legacy : result.key;
+      key = operation === "import" || result.configured ? runtimeCredential(origin) : undefined;
     });
     return key;
   }

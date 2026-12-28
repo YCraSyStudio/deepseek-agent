@@ -518,5 +518,6 @@ async function confirmGlobalFullAccess(): Promise<boolean> {
 }
 
 function getApiKeyPreview(apiKey: string): string {
+  if (apiKey.startsWith("ydsa-runtime:")) return "••••";
   return apiKey.length >= 12 ? `${apiKey.slice(0, 4)}...${apiKey.slice(-4)}` : "••••";
 }

@@ -4,10 +4,10 @@ import { getuid } from "node:process";
 
 const testMode: ExtensionMode.Test = 3;
 
-type Operation = "import" | "get" | "put" | "delete";
+type Operation = "import" | "status" | "put" | "delete";
 
 export async function backendCredential(context: ExtensionContext, operation: Operation, origin: string, key?: string): Promise<{
-  available: boolean; key?: string;
+  available: boolean; configured?: boolean;
 }> {
   if (!context.extensionMode || context.extensionMode === testMode || process.platform !== "linux" || !getuid) {return { available: false };}
   const socketPath = `/run/user/${getuid()}/ycrasy-agent.sock`;
@@ -18,12 +18,11 @@ export async function backendCredential(context: ExtensionContext, operation: Op
       signal: AbortSignal.timeout(20000),
     }, (response) => {
       response.setEncoding("utf8");
-      let body = "";
-      response.on("data", (chunk: string) => { body += chunk; });
+      response.resume();
       response.on("error", reject);
       response.on("end", () => {
         if (response.statusCode === 204) {resolve({ available: true });}
-        else if (operation === "get" && response.statusCode === 200) {resolve({ available: true, key: body });}
+        else if (operation === "status" && response.statusCode === 200) {resolve({ available: true, configured: true });}
         else {reject(new Error("The backend could not complete the credential operation."));}
       });
     });

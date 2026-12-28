@@ -1,3 +1,4 @@
+import { isRuntimeCredential, runtimeFetch } from "./RuntimeTransport";
 import { DeepSeekApiError } from "@/infrastructure/deepseek/errors/DeepSeekApiError";
 import { buildDeepSeekAuthHeaders } from "@/infrastructure/deepseek/auth/AuthHeaders";
 import {
@@ -107,6 +108,7 @@ async function fetchWithSameOriginRedirects(
   requestInit: RequestInit,
 ): Promise<Response> {
   let currentUrl = assertSameApiOrigin(baseUrl, initialUrl);
+  if (isRuntimeCredential(apiKey)) return runtimeFetch(currentUrl, apiKey, requestInit);
   let currentInit = { ...requestInit };
 
   for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
