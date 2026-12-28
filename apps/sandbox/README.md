@@ -69,14 +69,64 @@ can implement that explicitly. Git metadata is excluded and live Git must
 use a separate authorized broker. Toolchain roots outside the package-managed
 system paths, dependency caches and network grants are not supported yet.
 
+## Host-side file broker
+
+`WorkspaceFileBroker` now implements secure Linux copy-in and a revision-bound
+copy-out proposal. The trusted core constructs the broker for an already
+authorized workspace and supplies an explicit list of permitted input and
+output paths. It must not expose the broker or its root selection to the model.
+
+- Workspace roots and relative files are opened descriptor-first using
+  openat2; symbolic links, magic links and (within the approved workspace)
+  mount crossings are rejected. The broker first opens O_PATH and checks
+  statx type/link count before reopening regular data via its own live file
+  descriptor. It compares device, mount, inode, attributes, size, ctime
+  and mtime before/after reading, then resolves the original name again.
+  Hard-linked files are refused; missing output paths are permitted but
+  existing outputs must also be authorized inputs.
+- The broker records SHA-256 and identity for all input/output paths and
+  checks the complete set before execution and again afterwards, including
+  the root identity. A changed, replaced, rejected or missing input results
+  in a conflict, not a partial import. New files are represented explicitly;
+  existing files removed inside the sandbox are proposed as deletions.
+- A successful sandbox result may produce a WorkspaceImportPlan with the
+  edits, expected SHA-256 (or absent-file precondition) for every relevant
+  path, and an operation ID. It is bound to the issuing broker and can be
+  revalidated with ValidateImportAsync. No background write happens.
+- Only a trusted IWorkspaceVersionedWriter may consume the plan through
+  ApplyAsync after the core authorizes the reviewed changes. It must check
+  the preconditions atomically with the editor or another versioned store
+  and apply the batch or return Unavailable/Conflict. A basic File.Move,
+  File.WriteAllBytes or pre-check followed by a filesystem write is not
+  that guarantee; ordinary POSIX rename is not compare-and-swap. No such
+  writer is installed in this standalone library.
+- A plan is single-attempt. An exception or interrupted result from the
+  writer is Unknown. Reconcile the operation ID with the editor before
+  retrying; do not blindly repeat an editing operation.
+
+The broker currently requires Linux x64/ARM64 with openat2, statx mount ID
+and procfs support. It fails closed if resolution or metadata is unavailable.
+The authorized root must not use symlink components. The caller must enforce
+content eligibility and permissions before passing names; name filtering
+does not detect every secret. Host processes outside the sandbox remain a
+trusted boundary. This does not claim atomic snapshots against a malicious
+same-UID host process; the revision checks reject observable changes, and
+the separately versioned writer is required to close the apply-time race.
+
+The broker accepts only explicit bounded files (no recursive traversal);
+each is capped at 64 MiB with an aggregate input budget of at most 512 MiB.
+It does not grant network, execute on macOS/Windows or mutate the live
+workspace. Native validation and the real client-side versioned writer are
+still required before switching the production extension to this path.
+
 ## Integration shape
 
 Add a project reference to `YCraSy.Agent.Sandbox.csproj` and register
 `ILocalSandbox` with `LocalSandbox` in the trusted core composition root.
 Do not enable default execution yet. Adapt the core's existing tool boundary
-to authorize the command, prepare permitted bytes from a revision, and call
-`ExecuteAsync`. Only consume requested artifact bytes after checking the
-current revision. Do not retry `Unavailable` with Process.Start or a terminal
+to authorize the command, create a WorkspaceFileBroker for the approved root,
+and call its ExecuteAsync with permitted input/output paths. Review the plan
+and use ApplyAsync only through a real versioned writer. Do not retry `Unavailable` with Process.Start or a terminal
 outside the broker. Display the backend, result status and diagnostics.
 User confirmation and technical isolation remain separate.
 
@@ -85,8 +135,8 @@ User confirmation and technical isolation remain separate.
 - Linux native validation: namespace enforcement, kernel/seccomp availability,
   toolchain compatibility, blocked access, native ARM64 and WSL2. No native
   command or test suite has been executed in this implementation step.
-- Add a safe long-lived snapshot/diff/import broker, explicit read-only
-  toolchain and dependency-cache grants, and hard process/CPU/RAM/disk
+- Add a long-lived session/diff broker, production versioned editor writer,
+  explicit read-only toolchain and dependency-cache grants, and hard process/CPU/RAM/disk
   quotas. The initial limits bound snapshot input, output, captures,
   temp/home size and execution time, not aggregate workspace disk usage or
   all resource exhaustion. Do not activate this as a production boundary yet.
