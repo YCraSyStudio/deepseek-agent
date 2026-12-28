@@ -32,6 +32,15 @@ var ui = new UiBundle(app.Configuration, app.Environment);
 app.Use(async (context, next) =>
 {
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    if (context.Request.Path == "/ui/events" || context.Request.Path == "/ui/post")
+    {
+        if (!Guid.TryParseExact(context.Request.Headers["X-YcraSy-Channel"], "N", out var channel))
+        {
+            context.Response.StatusCode = 401;
+            return;
+        }
+        hub.Bind(channel.ToString("N"));
+    }
     await next();
 });
 

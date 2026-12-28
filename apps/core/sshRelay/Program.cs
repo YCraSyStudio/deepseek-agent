@@ -23,14 +23,17 @@ builder.Services.AddHttpClient("agent", client => client.Timeout = Timeout.Infin
             catch { socket.Dispose(); throw; }
         },
     });
+var ticketUsed = 0;
 var ticket = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 var session = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+var channel = Guid.NewGuid().ToString("N");
 var app = builder.Build();
 app.Use(async (context, next) =>
 {
     context.Response.Headers["Referrer-Policy"] = "no-referrer";
     context.Response.Headers.CacheControl = "no-store";
-    if (context.Request.Path == "/ui/" && context.Request.Query["code"] == ticket)
+    if (context.Request.Path == "/ui/" && context.Request.Query["code"] == ticket &&
+        Interlocked.Exchange(ref ticketUsed, 1) == 0)
     {
         context.Response.Cookies.Append("ycrasy-session", session,
             new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict, Path = "/ui/" });
@@ -59,7 +62,7 @@ await Console.Out.FlushAsync();
 await Console.In.ReadLineAsync();
 await app.StopAsync();
 
-static async Task Forward(HttpContext context, IHttpClientFactory clients)
+async Task Forward(HttpContext context, IHttpClientFactory clients)
 {
     var request = context.Request;
     var hasBody = HttpMethods.IsPost(request.Method) || HttpMethods.IsPut(request.Method);
@@ -73,6 +76,7 @@ static async Task Forward(HttpContext context, IHttpClientFactory clients)
 
     using var upstream = new HttpRequestMessage(new HttpMethod(request.Method),
         new Uri("http://localhost" + request.Path.ToUriComponent() + (request.Path == "/ui/" ? "" : request.QueryString.ToUriComponent())));
+    upstream.Headers.Add("X-YcraSy-Channel", channel);
     foreach (var header in new[] { "Last-Event-ID", "X-YcraSy-Workspace", "Sec-Fetch-Site" })
     {
         if (request.Headers.TryGetValue(header, out var values))

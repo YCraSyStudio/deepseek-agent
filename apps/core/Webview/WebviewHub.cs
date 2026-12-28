@@ -3,7 +3,7 @@ using System.Threading.Channels;
 
 namespace YCraSy.Agent.Runtime.Webview;
 
-public sealed record HubEvent(long Id, string Json);
+public sealed record HubEvent(long Id, string Json, string Channel);
 
 /// <summary>
 /// Fan-out de eventos del host hacia las sesiones de la UI, con búfer circular
@@ -16,24 +16,28 @@ public sealed class WebviewHub : YCraSy.Agent.Runtime.Model.IGenerationEvents
     private readonly List<HubEvent> recent = [];
     private readonly List<Subscriber> subscribers = [];
     private long lastId;
+    private readonly AsyncLocal<string?> current = new();
+    public string Channel => current.Value ?? throw new InvalidOperationException("Missing client channel.");
+    public void Bind(string channel) => current.Value = channel;
+    public void Publish(object message) => Publish(Channel, message);
 
     public static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web);
 
-    public void Publish(object message)
+    public void Publish(string channel, object message)
     {
         var json = JsonSerializer.Serialize(message, Json);
         HubEvent hubEvent;
         Subscriber[] targets;
         lock (gate)
         {
-            hubEvent = new HubEvent(++lastId, json);
+            hubEvent = new HubEvent(++lastId, json, channel);
             recent.Add(hubEvent);
             if (recent.Count > BufferLimit)
             {
                 recent.RemoveAt(0);
             }
 
-            targets = [.. subscribers];
+            targets = [.. subscribers.Where(s => s.Channel == channel)];
         }
 
         foreach (var subscriber in targets)
@@ -44,12 +48,12 @@ public sealed class WebviewHub : YCraSy.Agent.Runtime.Model.IGenerationEvents
 
     public async Task StreamAsync(HttpContext context, CancellationToken cancellationToken)
     {
-        var subscriber = new Subscriber();
+        var subscriber = new Subscriber(Channel);
         HubEvent[] replay;
         lock (gate)
         {
             var lastSeen = LastEventId(context);
-            replay = [.. recent.Where(item => item.Id > lastSeen)];
+            replay = [.. recent.Where(item => item.Channel == subscriber.Channel && item.Id > lastSeen)];
             subscribers.Add(subscriber);
         }
 
@@ -107,9 +111,10 @@ public sealed class WebviewHub : YCraSy.Agent.Runtime.Model.IGenerationEvents
         await context.Response.Body.FlushAsync(cancellationToken);
     }
 
-    private sealed class Subscriber
+    private sealed class Subscriber(string channel)
     {
-        public Channel<HubEvent> Queue { get; } = Channel.CreateBounded<HubEvent>(
+        public string Channel { get; } = channel;
+        public Channel<HubEvent> Queue { get; } = System.Threading.Channels.Channel.CreateBounded<HubEvent>(
             new BoundedChannelOptions(BufferLimit) { FullMode = BoundedChannelFullMode.DropOldest });
     }
 }

@@ -23,6 +23,8 @@ public interface IConversationStore
 
 public interface IGenerationEvents
 {
+    string Channel { get; }
+    void Publish(string channel, object message);
     void Publish(object message);
 }
 
