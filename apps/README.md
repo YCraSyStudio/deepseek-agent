@@ -1,8 +1,11 @@
 # Agent service migration
 
-The per-account ASP.NET Core runtime serves the React webview, manages encrypted
-provider credentials and streams text chat. The VS Code extension still hosts
-its editor tools and orchestration.
+The .NET 10 library in `apps/engine` coordinates chat, recovery, context and
+snapshot tools. The per-account ASP.NET Core host in `apps/core` serves the shared
+webview and provides persistence, credentials and provider transport. The Linux
+extension host can select the service client with `YCRASY_AGENT_RUNTIME=dotnet`.
+The default extension path preserves the existing editor features during migration.
+See [migration status and storage boundaries](MIGRATION.md).
 
 ## Build artifacts
 
@@ -18,8 +21,8 @@ and key passphrases are supported. Verify the host fingerprint on first use.
 The app starts a short-lived relay over the authenticated SSH session. Its
 loopback port is assigned for that connection and SSH forwarding must be
 enabled. The relay connects to the account's private backend socket. The
-text chat can run with VS Code closed. Workspace file editing and agent tool
-calls have not yet moved to this runtime.
+text chat can run with VS Code closed. The service accepts read-only tools against attached
+text snapshots. Live workspace editing and shell execution are unavailable.
 
 Build the Android client with the .NET 10 SDK, the MAUI Android workload,
 Android SDK and JDK 21. Restore the workload as the user who will build the
@@ -44,13 +47,13 @@ activate the backend before graphical login. Check the installation locally:
 curl --unix-socket "/run/user/$(id -u)/ycrasy-agent.sock" http://localhost/health
 ```
 
-Starting with version 0.1.17, installing or updating the extension schedules
+In the default extension path, installing or updating the extension schedules
 credential migration at VS Code startup, without opening the chat. The extension
 imports saved SecretStorage credentials by provider origin. Pending entries are
 retried on the next activation. The runtime
 verifies decryption before acknowledging the import. A different existing
 backend key causes a conflict and leaves both credentials intact. On success
 the extension records backend ownership, removes its old entry and uses the
-backend for subsequent reads and changes. An unavailable managed backend
+backend for subsequent requests and changes. The service reports credential status and adds authorization to provider requests internally. An unavailable managed backend
 causes an error. Each provider origin has a separate host-bound, user-scoped
 systemd credential.
