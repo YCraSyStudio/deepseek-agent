@@ -4,17 +4,25 @@ using YCraSy.Agent.Runtime.Model;
 
 namespace YCraSy.Agent.Runtime.Webview;
 
-/// <summary>
-/// Despacho del protocolo de la webview. F1 cubrió el handshake y la lectura de la
-/// configuración; F2 añade persistencia de ajustes y la credencial del proveedor;
-/// F3a añade la generación de texto sin herramientas. El resto de peticiones se
-/// rechazan con un mensaje explícito mientras se portan.
-/// </summary>
 public sealed class ProtocolHandler(ConfigService config, GenerationService generations)
 {
     public const int ProtocolVersion = 5;
 
     public async Task HandleAsync(JsonElement message, WebviewHub hub, CancellationToken ct)
+    {
+        try { await DispatchAsync(message, hub, ct); }
+        catch (GenerationException ex) { Reject(message, hub, ex.Message); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or InvalidDataException)
+        {
+            Reject(message, hub, "Invalid request or unavailable account storage.");
+        }
+    }
+
+    private static void Reject(JsonElement message, WebviewHub hub, string error) =>
+        hub.Publish(new { type = "requestRejected", requestId = ReadRequestId(message) ?? ReadString(message, "clientRequestId"),
+            action = ReadString(message, "type"), error });
+
+    private async Task DispatchAsync(JsonElement message, WebviewHub hub, CancellationToken ct)
     {
         var type = message.ValueKind == JsonValueKind.Object && message.TryGetProperty("type", out var kind)
             ? kind.GetString()
@@ -103,7 +111,30 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
                 break;
 
             case "sendMessage":
-                await generations.StartAsync(message, ct);
+                foreach (var field in new[] { "imageAttachments", "referencedFiles" })
+                    if (message.TryGetProperty(field, out var attachments) &&
+                        (attachments.ValueKind != JsonValueKind.Array || attachments.GetArrayLength() != 0))
+                        throw new GenerationException("Attachments require a bound workspace or image adapter.");
+                await generations.SubmitAsync(ReadString(message, "conversationId"),
+                    ReadString(message, "clientRequestId") ?? "", ReadString(message, "text") ?? "",
+                    ReadString(message, "modelId"), ReadString(message, "reasoning"), ct);
+                break;
+
+            case "getHistory":
+                hub.Publish(generations.History());
+                break;
+            case "loadConversation":
+            case "loadConversationPage":
+                hub.Publish(generations.Load(ReadString(message, "id") ?? "", ReadRequestId(message),
+                    type == "loadConversationPage" ? ReadString(message, "cursor") ?? "" : null));
+                break;
+            case "deleteConversation":
+                generations.Delete([ReadString(message, "id") ?? ""]);
+                break;
+            case "deleteConversations":
+                if (!message.TryGetProperty("ids", out var ids) || ids.ValueKind != JsonValueKind.Array)
+                    throw new GenerationException("Missing conversation identifiers.");
+                generations.Delete(ids.EnumerateArray().Select(item => item.GetString() ?? "").ToArray());
                 break;
 
             case "cancelGeneration":

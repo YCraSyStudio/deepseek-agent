@@ -9,7 +9,7 @@ public sealed record HubEvent(long Id, string Json);
 /// Fan-out de eventos del host hacia las sesiones de la UI, con búfer circular
 /// para reproducir lo perdido cuando el cliente reconecta con Last-Event-ID.
 /// </summary>
-public sealed class WebviewHub
+public sealed class WebviewHub : YCraSy.Agent.Runtime.Model.IGenerationEvents
 {
     private const int BufferLimit = 200;
     private readonly object gate = new();

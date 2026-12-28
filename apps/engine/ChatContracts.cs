@@ -16,5 +16,6 @@ public interface IModelClient
         double temperature,
         double topP,
         int maxTokens,
+        bool thinking, string reasoning,
         CancellationToken ct);
 }

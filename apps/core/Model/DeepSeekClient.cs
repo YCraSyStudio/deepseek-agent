@@ -17,14 +17,14 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
         double temperature,
         double topP,
         int maxTokens,
+        bool thinking, string reasoning,
         [EnumeratorCancellation] CancellationToken ct)
     {
         var payload = new Dictionary<string, object?>
         {
             ["model"] = model,
             ["stream"] = true,
-            ["temperature"] = temperature,
-            ["top_p"] = topP,
+            ["thinking"] = new { type = thinking ? "enabled" : "disabled" },
             ["max_tokens"] = maxTokens,
             ["messages"] = messages.Select(message => new Dictionary<string, object?>
             {
@@ -32,6 +32,13 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
                 ["content"] = message.Content,
             }).ToArray(),
         };
+
+        if (thinking) payload["reasoning_effort"] = reasoning;
+        else
+        {
+            payload["temperature"] = temperature;
+            payload["top_p"] = topP;
+        }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}/chat/completions")
         {
@@ -46,17 +53,18 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
 
         if (!response.IsSuccessStatusCode)
         {
-            var detail = await response.Content.ReadAsStringAsync(ct);
-            throw new ModelException(
-                $"The provider answered {(int)response.StatusCode}: {Truncate(detail, 300)}",
-                (int)response.StatusCode);
+            throw new GenerationException($"Provider request failed (HTTP {(int)response.StatusCode}).");
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var reader = new StreamReader(stream, Encoding.UTF8);
 
-        while (await reader.ReadLineAsync(ct) is { } line)
+        while (true)
         {
+            timeout.CancelAfter(IdleTimeout);
+            var line = await reader.ReadLineAsync(timeout.Token);
+            if (line == null) throw new GenerationException("Provider stream interrupted.");
+            if (line.Length > 1_048_576) throw new GenerationException("Provider event too large.");
             if (line.Length == 0 || line.StartsWith(':'))
             {
                 continue;
@@ -94,11 +102,13 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
         }
         catch (JsonException)
         {
-            yield break;
+            throw new GenerationException("Invalid provider stream.");
         }
 
         using (document)
         {
+            if (document.RootElement.TryGetProperty("error", out _))
+                throw new GenerationException("Provider stream reported an error.");
             if (!document.RootElement.TryGetProperty("choices", out var choices) ||
                 choices.ValueKind != JsonValueKind.Array ||
                 choices.GetArrayLength() == 0)
@@ -112,6 +122,8 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
                 yield break;
             }
 
+            if (delta.TryGetProperty("tool_calls", out _))
+                throw new GenerationException("No permitted tool handler for this request.");
             foreach (var (property, kind) in new[] { ("reasoning_content", "reasoning"), ("content", "content") })
             {
                 if (delta.TryGetProperty(property, out var text) &&
@@ -128,12 +140,4 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
             }
         }
     }
-
-    private static string Truncate(string value, int maximum) =>
-        value.Length <= maximum ? value : value[..maximum] + "…";
-}
-
-public sealed class ModelException(string message, int? statusCode = null) : Exception(message)
-{
-    public int? StatusCode { get; } = statusCode;
 }

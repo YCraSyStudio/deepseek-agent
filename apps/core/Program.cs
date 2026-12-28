@@ -16,8 +16,11 @@ builder.Services.AddSingleton<WebviewHub>();
 builder.Services.AddSingleton<SettingsStore>();
 builder.Services.AddSingleton<SecretStore>();
 builder.Services.AddSingleton<ConfigService>();
-builder.Services.AddHttpClient();
-builder.Services.AddSingleton<IModelClient, DeepSeekClient>();
+builder.Services.AddSingleton<IGenerationEvents>(sp => sp.GetRequiredService<WebviewHub>());
+builder.Services.AddSingleton<IGenerationSettings, GenerationSettings>();
+builder.Services.AddSingleton<IConversationStore, ConversationStore>();
+builder.Services.AddHttpClient<IModelClient, DeepSeekClient>().RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddSingleton<GenerationService>();
 builder.Services.AddSingleton<ProtocolHandler>();
 

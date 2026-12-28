@@ -294,9 +294,10 @@ public sealed class SettingsStore(ILogger<SettingsStore> logger)
         }
 
         var candidate = (string)text!;
-        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && !(uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback)) ||
+            uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
         {
-            error = $"'{key}' must be an absolute http or https URL.";
+            error = $"'{key}' must be an HTTPS URL or a loopback HTTP URL without credentials, query or fragment.";
             return false;
         }
 
