@@ -1,6 +1,6 @@
 namespace YCraSy.Agent.Sandbox;
 
-internal static class SnapshotPaths
+public static class SnapshotPaths
 {
     private static readonly HashSet<string> ProtectedNames = new(
         new[]
@@ -11,7 +11,7 @@ internal static class SnapshotPaths
         },
         StringComparer.OrdinalIgnoreCase);
 
-    internal static string Normalize(string value, bool allowRoot = false)
+    public static string Normalize(string value, bool allowRoot = false)
     {
         ArgumentNullException.ThrowIfNull(value);
         if (allowRoot && (value.Length == 0 || value == "."))

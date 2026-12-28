@@ -142,9 +142,11 @@ User confirmation and technical isolation remain separate.
   all resource exhaustion. Do not activate this as a production boundary yet.
 - macOS Seatbelt: deny by default, consider OS-version compatibility and
   process teardown; separate native validation.
-- Windows: attempt MXC where supported, otherwise restricted token + ACL
-  only when the requested filesystem/network guarantees can be enforced.
-  Do not silently downgrade to a less restrictive backend.
+- Windows: the optional [MXC backend](../sandbox.windows/README.md) now
+  compiles as an independent project. It is not enabled by default and
+  still requires native Windows validation and a secure Windows file broker.
+  Restricted token + ACL is not a valid alternative without enforcing the
+  requested filesystem/network guarantees. Never downgrade silently.
 - Unsupported backends currently return `Unavailable` without executing.
 - Direct core file tools, network/model calls and Computer Use are separate
   authorized boundaries. This module isolates command execution only.
