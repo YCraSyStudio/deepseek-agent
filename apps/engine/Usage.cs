@@ -38,9 +38,10 @@ public sealed class UsageAggregate : PhaseUsage
     public int Count { get; set; }
     public Dictionary<string, PhaseUsage> ByPhase { get; init; } = [];
 
-    public void Record(int round, TokenCounts? counts)
+    public void Record(int round, TokenCounts? counts) => RecordPhase(round == 1 ? "primary" : "tool_round", counts);
+
+    public void RecordPhase(string phase, TokenCounts? counts)
     {
-        var phase = round == 1 ? "primary" : "tool_round";
         if (!ByPhase.ContainsKey(phase)) ByPhase[phase] = new();
         ByPhase[phase].Add(counts);
         Add(counts);

@@ -130,13 +130,12 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
 
             case "steerGeneration":
             case "sendMessage":
-                if (message.TryGetProperty("imageAttachments", out var attachments) &&
-                    (attachments.ValueKind != JsonValueKind.Array || attachments.GetArrayLength() != 0))
-                    throw new GenerationException("Images require a bound image adapter.");
+                var images = message.TryGetProperty("imageAttachments", out var attachments)
+                    ? attachments.Deserialize<ImageReference[]>(JsonSerializerOptions.Web) : null;
                 await generations.SubmitAsync(ReadString(message, "conversationId"),
                     ReadString(message, "clientRequestId") ?? "", ReadString(message, "text") ?? "",
                     ReadString(message, "modelId"), ReadString(message, "reasoning"), ReadFiles(message), ct,
-                    type == "steerGeneration" ? ReadString(message, "generationId") ?? "" : null, revision);
+                    type == "steerGeneration" ? ReadString(message, "generationId") ?? "" : null, revision, images);
                 break;
 
             case "consumeRecoveredDraft":

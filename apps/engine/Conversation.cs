@@ -2,7 +2,7 @@ using System.Text;
 
 namespace YCraSy.Agent.Runtime.Model;
 
-public sealed record Prompt(string ClientRequestId, string Text, long QueuedAt, string Model, string Reasoning, TextSnapshot[]? Files = null, string? Revision = null);
+public sealed record Prompt(string ClientRequestId, string Text, long QueuedAt, string Model, string Reasoning, TextSnapshot[]? Files = null, string? Revision = null, ImageReference[]? ImageAttachments = null);
 public sealed record Turn(Prompt Prompt, string GenerationId, string Content, string Status, long FinishedAt, ToolResult[]? Results = null, string? StopReason = null, UsageAggregate? Usage = null);
 public sealed record ArchivedMessage(string Id, string Role, string Content, long? CreatedAt, string? GenerationId);
 public sealed record HistoryArchive(string Title, string Model, ArchivedMessage[] Messages);
@@ -50,7 +50,15 @@ public sealed record ContextPlan(int Start, int OutputTokens, int HardLimit, int
         var window = known ? 1_000_000 : 128_000;
         var output = Math.Clamp(requested, 1, known ? 384_000 : 8192);
         var input = window - output - Math.Max(16_000, window / 20);
-        var size = 32 + Encoding.UTF8.GetByteCount(prompt.Text);
+        static int Cost(Prompt p) => 32 + Encoding.UTF8.GetByteCount(p.Text) + 4096 * (p.ImageAttachments?.Length ?? 0);
+        static ChatMessage User(Prompt p, string model)
+        {
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var images = p.ImageAttachments ?? [];
+            var ids = images.Where(i => i.ExpiresAt > now && model == "deepseek-flash").Select(i => i.FileId).ToArray();
+            return new("user", p.Text + (ids.Length == images.Length ? "" : "\n[Earlier image unavailable]"), FileIds: ids);
+        }
+        var size = Cost(prompt);
         if (size > input * .95) throw new GenerationException("The message exceeds the available context.");
         var start = conversation.Turns.Length;
         while (start > conversation.ContextStart)
@@ -58,7 +66,7 @@ public sealed record ContextPlan(int Start, int OutputTokens, int HardLimit, int
             var turn = conversation.Turns[start - 1];
             if (turn.Status == "completed")
             {
-                size += 32 + Encoding.UTF8.GetByteCount(turn.Prompt.Text) + Encoding.UTF8.GetByteCount(turn.Content);
+                size += Cost(turn.Prompt) + Encoding.UTF8.GetByteCount(turn.Content);
                 if (size > input * .8) break;
             }
             start--;
@@ -75,10 +83,10 @@ public sealed record ContextPlan(int Start, int OutputTokens, int HardLimit, int
         }
         foreach (var turn in conversation.Turns.Skip(start).Where(t => t.Status == "completed"))
         {
-            messages.Add(new("user", turn.Prompt.Text));
+            messages.Add(User(turn.Prompt, prompt.Model));
             messages.Add(new("assistant", turn.Content));
         }
-        messages.Add(new("user", prompt.Text));
+        messages.Add(User(prompt, prompt.Model));
         return new(start, output, (int)(input * .95), (int)(input * .8), window, messages);
     }
 

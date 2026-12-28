@@ -1,3 +1,4 @@
+import { syncRuntimeCredentials } from "@/vscode/storage/RuntimeCredentialSync";
 import { registerRuntimeView } from "@/vscode/webviews/RuntimeView";
 import * as vscode from "vscode";
 import {
@@ -56,6 +57,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // Stop syncing keys registered by previous versions; local data stays intact.
   context.globalState.setKeysForSync([]);
   if (process.env.YCRASY_AGENT_RUNTIME === "dotnet") {
+    await syncRuntimeCredentials(context).catch(() => {
+      logError("[Storage] Provider credential import pending. Original credentials retained.");
+    });
     registerRuntimeView(context);
     return;
   }

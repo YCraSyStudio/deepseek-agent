@@ -1,3 +1,4 @@
+import { RuntimeAttachments } from "./RuntimeAttachments";
 import { RuntimeEditor } from "./RuntimeEditor";
 import { insertCodeIntoActiveEditor, getPathCompletionItems } from "../editor/EditorActions";
 import { RuntimeCompletions } from "../completions/RuntimeCompletions";
@@ -20,6 +21,7 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
     throw new Error("The .NET chat service requires a Linux account socket.");
   }
   const socketPath = `/run/user/${getuid()}/ycrasy-agent.sock`;
+  const images = new RuntimeAttachments(context);
   const completions = new RuntimeCompletions(socketPath);
   const suggestions = new ChatSuggestionController(completions);
   registerEditorFeatures(context, completions);
@@ -37,6 +39,10 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
   let connection: AbortController | undefined;
 
   function post(message: WebviewToHandlerMessage, view: vscode.WebviewView): void {
+    if (message.type === "selectAttachments" || message.type === "uploadClipboardImage" || message.type === "deleteImageAttachment") {
+      void images.handle(message, view);
+      return;
+    }
     if (message.type === "getChatSuggestion" || message.type === "cancelChatSuggestion") {
       suggestions.handle(message, view);
       return;
@@ -107,6 +113,12 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
           const event = JSON.parse(line.slice(6));
           if ((event.type === "configLoaded" || event.type === "configUpdateResult") && event.config) {
             completions.update(event.config);
+            images.update(event.config);
+          }
+          if (event.type === "conversationLoaded" || event.type === "conversationPageLoaded") {
+            for (const message of event.conversation?.messages ?? event.messages ?? []) {
+              for (const image of message.imageAttachments ?? []) images.preview(view, image);
+            }
           }
           lastId = id;
           if (!editor.receive(event)) void view.webview.postMessage(event);
@@ -125,7 +137,7 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
         const controller = new AbortController();
         connection = controller;
         const dist = vscode.Uri.joinPath(context.extensionUri, "dist", "webview");
-        view.webview.options = { enableScripts: true, localResourceRoots: [dist] };
+        view.webview.options = { enableScripts: true, localResourceRoots: [dist, images.root] };
         const registration = registerWebviewProtocol(view, (message) => post(message, view));
         view.onDidDispose(() => {
           editor.cancelAll();

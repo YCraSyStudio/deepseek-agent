@@ -19,8 +19,8 @@ export class ImageAttachmentController {
 
   constructor(
     context: vscode.ExtensionContext,
-    private readonly settings: SettingsRepository,
-    private readonly secrets: SecretStore,
+    private readonly settings: Pick<SettingsRepository, "waitForPendingWrites"> & { load(): { baseUrl: string; privacyMinimizeData: boolean } },
+    private readonly secrets: Pick<SecretStore, "getApiKey">,
   ) {
     this.cacheRoot = vscode.Uri.joinPath(context.globalStorageUri, "image-attachments");
   }

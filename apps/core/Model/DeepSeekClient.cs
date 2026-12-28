@@ -29,6 +29,9 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
             ["messages"] = messages.Select(message =>
             {
                 var wire = new Dictionary<string, object?> { ["role"] = message.Role, ["content"] = message.Content };
+                if (message.FileIds is { Length: > 0 } ids)
+                    wire["content"] = new object[] { new { type = "text", text = message.Content } }
+                        .Concat(ids.Select(id => new { type = "file", file_id = id })).ToArray();
                 if (message.Calls != null) wire["tool_calls"] = JsonSerializer.SerializeToElement(message.Calls, JsonSerializerOptions.Web);
                 if (message.CallId != null) wire["tool_call_id"] = message.CallId;
                 if (thinking && message.Role == "assistant") wire["reasoning_content"] = message.Reasoning ?? "";

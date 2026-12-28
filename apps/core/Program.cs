@@ -83,7 +83,8 @@ app.MapPost("/api/editor/completion", async (HttpContext context, EditorRequest 
 }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(1024 * 1024));
 app.MapPost("/api/history/import", HistoryImport.ImportAsync)
     .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(64 * 1024 * 1024));
-app.MapMethods("/api/provider", ["GET", "POST", "DELETE"], ProviderTransport.ForwardAsync);
+app.MapMethods("/api/provider", ["GET", "POST", "DELETE"], ProviderTransport.ForwardAsync)
+    .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(65 * 1024 * 1024));
 app.MapPost("/api/credentials/{operation}", async (string operation, HttpContext context, SecretStore secrets) =>
 {
     if (context.Request.Headers.ContainsKey("Origin") || context.Request.Headers["X-YcraSy-Client"] != "extension" || !context.Request.HasJsonContentType())

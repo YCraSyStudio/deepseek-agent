@@ -70,7 +70,7 @@ export class AttachmentSelectionController {
   }
 }
 
-async function createContextFile(
+export async function createContextFile(
   uri: vscode.Uri,
   binding: Awaited<ReturnType<ChatHandler["getWorkspaceContext"]>>["binding"],
 ): Promise<ReferencedFilePayload | undefined> {
