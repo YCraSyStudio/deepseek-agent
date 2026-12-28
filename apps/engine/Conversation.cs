@@ -2,8 +2,8 @@ using System.Text;
 
 namespace YCraSy.Agent.Runtime.Model;
 
-public sealed record Prompt(string ClientRequestId, string Text, long QueuedAt, string Model, string Reasoning);
-public sealed record Turn(Prompt Prompt, string GenerationId, string Content, string Status, long FinishedAt);
+public sealed record Prompt(string ClientRequestId, string Text, long QueuedAt, string Model, string Reasoning, TextSnapshot[]? Files = null);
+public sealed record Turn(Prompt Prompt, string GenerationId, string Content, string Status, long FinishedAt, ToolResult[]? Results = null);
 public sealed record Conversation(string Id, long CreatedAt, long UpdatedAt, Turn[] Turns, Prompt[] Pending,
     int ContextStart = 0, int Version = 1)
 {
@@ -37,7 +37,7 @@ public interface IGenerationSettings
     Task<string?> ReadKeyAsync(string baseUrl, CancellationToken ct);
 }
 
-public sealed record ContextPlan(int Start, int OutputTokens, IReadOnlyList<ChatMessage> Messages)
+public sealed record ContextPlan(int Start, int OutputTokens, int HardLimit, IReadOnlyList<ChatMessage> Messages)
 {
     // Conservative UTF-8 estimate. Evict only whole finished turns from the request, never the archive.
     public static ContextPlan Create(Conversation conversation, Prompt prompt, int requested)
@@ -66,7 +66,7 @@ public sealed record ContextPlan(int Start, int OutputTokens, IReadOnlyList<Chat
             messages.Add(new("assistant", turn.Content));
         }
         messages.Add(new("user", prompt.Text));
-        return new(start, output, messages);
+        return new(start, output, (int)(input * .95), messages);
     }
 }
 

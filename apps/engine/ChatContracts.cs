@@ -1,8 +1,8 @@
 namespace YCraSy.Agent.Runtime.Model;
 
-public sealed record ChatMessage(string Role, string Content);
+public sealed record ChatMessage(string Role, string Content, string? Reasoning = null, ToolCall[]? Calls = null, string? CallId = null);
 
-public sealed record ChatDelta(string Kind, string Content);
+public sealed record ChatDelta(string Kind, string Content, ToolCall? Call = null);
 
 public sealed record ChatCompletion(string Content, string? Reasoning, string? FinishReason);
 
@@ -16,6 +16,6 @@ public interface IModelClient
         double temperature,
         double topP,
         int maxTokens,
-        bool thinking, string reasoning,
+        bool thinking, string reasoning, object[] tools,
         CancellationToken ct);
 }

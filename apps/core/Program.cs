@@ -23,6 +23,7 @@ builder.Services.AddHttpClient("provider").RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddHttpClient<IModelClient, DeepSeekClient>().RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddSingleton<IToolBroker, SnapshotToolBroker>();
 builder.Services.AddSingleton<GenerationService>();
 builder.Services.AddSingleton<ProtocolHandler>();
 

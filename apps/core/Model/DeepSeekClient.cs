@@ -17,7 +17,7 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
         double temperature,
         double topP,
         int maxTokens,
-        bool thinking, string reasoning,
+        bool thinking, string reasoning, object[] tools,
         [EnumeratorCancellation] CancellationToken ct)
     {
         var payload = new Dictionary<string, object?>
@@ -26,13 +26,16 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
             ["stream"] = true,
             ["thinking"] = new { type = thinking ? "enabled" : "disabled" },
             ["max_tokens"] = maxTokens,
-            ["messages"] = messages.Select(message => new Dictionary<string, object?>
+            ["messages"] = messages.Select(message =>
             {
-                ["role"] = message.Role,
-                ["content"] = message.Content,
+                var wire = new Dictionary<string, object?> { ["role"] = message.Role, ["content"] = message.Content };
+                if (message.Calls != null) wire["tool_calls"] = JsonSerializer.SerializeToElement(message.Calls, JsonSerializerOptions.Web);
+                if (message.CallId != null) wire["tool_call_id"] = message.CallId;
+                if (thinking && message.Role == "assistant") wire["reasoning_content"] = message.Reasoning ?? "";
+                return wire;
             }).ToArray(),
         };
-
+        if (tools.Length > 0) payload["tools"] = tools;
         if (thinking) payload["reasoning_effort"] = reasoning;
         else
         {
@@ -59,6 +62,7 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var reader = new StreamReader(stream, Encoding.UTF8);
 
+        var calls = new SortedDictionary<int, (string Id, string Name, string Arguments)>();
         while (true)
         {
             timeout.CancelAfter(IdleTimeout);
@@ -83,17 +87,23 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
 
             if (string.Equals(data, "[DONE]", StringComparison.Ordinal))
             {
+                foreach (var (index, call) in calls)
+                {
+                    if (index < 0 || call.Id.Length == 0 || call.Name.Length == 0)
+                        throw new GenerationException("Incomplete tool call.");
+                    yield return new ChatDelta("tool", "", new(call.Id, new(call.Name, call.Arguments)));
+                }
                 yield break;
             }
 
-            foreach (var delta in ReadDeltas(data))
+            foreach (var delta in ReadDeltas(data, calls))
             {
                 yield return delta;
             }
         }
     }
 
-    private static IEnumerable<ChatDelta> ReadDeltas(string data)
+    private static IEnumerable<ChatDelta> ReadDeltas(string data, SortedDictionary<int, (string Id, string Name, string Arguments)> calls)
     {
         JsonDocument document;
         try
@@ -122,8 +132,24 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
                 yield break;
             }
 
-            if (delta.TryGetProperty("tool_calls", out _))
-                throw new GenerationException("No permitted tool handler for this request.");
+            if (delta.TryGetProperty("tool_calls", out var fragments) && fragments.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in fragments.EnumerateArray())
+                {
+                    var index = item.GetProperty("index").GetInt32();
+                    if (index is < 0 or >= 8) throw new GenerationException("Tool call limit exceeded.");
+                    var call = calls.GetValueOrDefault(index, (Id: "", Name: "", Arguments: ""));
+                    if (item.TryGetProperty("id", out var id)) call.Id += id.GetString();
+                    if (item.TryGetProperty("function", out var fn))
+                    {
+                        if (fn.TryGetProperty("name", out var name)) call.Name += name.GetString();
+                        if (fn.TryGetProperty("arguments", out var args)) call.Arguments += args.GetString();
+                    }
+                    if (call.Arguments.Length > 8192 || call.Id.Length > 128 || call.Name.Length > 64)
+                        throw new GenerationException("Tool call exceeds the size limit.");
+                    calls[index] = call;
+                }
+            }
             foreach (var (property, kind) in new[] { ("reasoning_content", "reasoning"), ("content", "content") })
             {
                 if (delta.TryGetProperty(property, out var text) &&

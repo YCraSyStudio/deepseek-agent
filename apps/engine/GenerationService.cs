@@ -3,7 +3,7 @@ using System.Text;
 namespace YCraSy.Agent.Runtime.Model;
 
 public sealed class GenerationService(IConversationStore store, IGenerationSettings settings,
-    IModelClient client, IGenerationEvents events)
+    IModelClient client, IGenerationEvents events, IToolBroker broker)
 {
     private sealed class Run(Conversation chat, ModelSettings config, string channel)
     {
@@ -12,6 +12,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         public readonly CancellationTokenSource Stop = new();
         public readonly StringBuilder Content = new();
         public readonly List<(string Kind, StringBuilder Text)> Timeline = [];
+        public readonly List<ToolResult> Results = [];
         public readonly Conversation Chat = chat;
         public readonly ModelSettings Config = config;
     }
@@ -24,15 +25,15 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
     private readonly Queue<string> waiting = [];
     private int limit = 1;
 
-    public async Task SubmitAsync(string? id, string requestId, string text, string? model, string? reasoning,
-        CancellationToken ct)
+    public async Task SubmitAsync(string? id, string requestId, string text, string? model, string? reasoning, TextSnapshot[] files, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 200_000 || requestId.Length is 0 or > 128 ||
             model?.Length > 120) throw new GenerationException("Invalid message or model.");
         var config = await settings.ReadSettingsAsync(ct);
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var prompt = new Prompt(requestId, text, now, string.IsNullOrWhiteSpace(model) ? config.Model : model,
-            reasoning is "low" or "high" or "max" ? reasoning : config.Reasoning);
+            reasoning switch { "off" => "off", "low" or "minimal" => "low", "max" => "max",
+                null => config.Thinking ? config.Reasoning : "off", _ => "high" }, files);
         lock (gate)
         {
             ct.ThrowIfCancellationRequested();
@@ -118,21 +119,57 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             var key = await settings.ReadKeyAsync(config.BaseUrl, ct);
             if (string.IsNullOrWhiteSpace(key)) throw new GenerationException("Configure a provider credential first.");
             var bytes = 0;
-            await foreach (var delta in client.StreamAsync(config.BaseUrl, key.Trim(), prompt.Model, plan.Messages,
-                config.Temperature, config.TopP, plan.OutputTokens, config.Thinking, prompt.Reasoning, ct))
+            var tools = broker.Definitions(prompt, config.PermissionMode);
+            List<ChatMessage> messages = [.. plan.Messages];
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            for (var round = 1; round <= 8; round++)
             {
-                ct.ThrowIfCancellationRequested();
-                if (delta.Kind == "finish") { finish = delta.Content; continue; }
-                bytes += Encoding.UTF8.GetByteCount(delta.Content);
-                if (bytes > 8 * 1024 * 1024) throw new GenerationException("Provider output exceeded the size limit.");
-                lock (gate)
+                var reasoning = new StringBuilder();
+                var answer = new StringBuilder();
+                List<ToolCall> calls = [];
+                finish = null;
+                if (messages.Sum(m => (long)Encoding.UTF8.GetByteCount(m.Content) +
+                    Encoding.UTF8.GetByteCount(m.Reasoning ?? "") + 32) + tools.Length * 1024 > plan.HardLimit)
+                    throw new GenerationException("Tool continuation exceeded the available context.");
+                await foreach (var delta in client.StreamAsync(config.BaseUrl, key.Trim(), prompt.Model, messages,
+                    config.Temperature, config.TopP, plan.OutputTokens, prompt.Reasoning != "off", prompt.Reasoning, tools, ct))
                 {
-                    if (delta.Kind == "content") run.Content.Append(delta.Content);
-                    if (run.Timeline.Count == 0 || run.Timeline[^1].Kind != delta.Kind)
-                        run.Timeline.Add((delta.Kind, new()));
-                    run.Timeline[^1].Text.Append(delta.Content);
-                    events.Publish(channel, new { type = "streamTimelineDelta", generationId, conversationId,
-                        eventId = $"{generationId}-{run.Timeline.Count}", eventType = delta.Kind, delta.Content });
+                    ct.ThrowIfCancellationRequested();
+                    if (delta.Kind == "finish") { finish = delta.Content; continue; }
+                    if (delta.Call is { } call)
+                    {
+                        if (!ids.Add(call.Id)) throw new GenerationException("Duplicate tool call.");
+                        calls.Add(call);
+                        continue;
+                    }
+                    bytes += Encoding.UTF8.GetByteCount(delta.Content);
+                    if (bytes > 8 * 1024 * 1024) throw new GenerationException("Provider output exceeded the size limit.");
+                    (delta.Kind == "content" ? answer : reasoning).Append(delta.Content);
+                    lock (gate)
+                    {
+                        if (delta.Kind == "content") run.Content.Append(delta.Content);
+                        if (run.Timeline.Count == 0 || run.Timeline[^1].Kind != delta.Kind)
+                            run.Timeline.Add((delta.Kind, new()));
+                        run.Timeline[^1].Text.Append(delta.Content);
+                        events.Publish(channel, new { type = "streamTimelineDelta", generationId, conversationId,
+                            eventId = $"{generationId}-{run.Timeline.Count}", eventType = delta.Kind, delta.Content });
+                    }
+                }
+                if (calls.Count == 0) break;
+                if (finish != "tool_calls" || round == 8)
+                    throw new GenerationException("Invalid or excessive tool rounds.");
+                messages.Add(new("assistant", answer.ToString(), reasoning.ToString(), calls.ToArray()));
+                events.Publish(channel, new { type = "toolCallStarted", generationId, conversationId, toolCalls = calls, round });
+                events.Publish(channel, new { type = "streamTimelineToolGroup", generationId, conversationId,
+                    @event = new { id = $"{generationId}-tools-{round}", type = "tool-group", round,
+                        toolCallIds = calls.Select(call => call.Id).ToArray() } });
+                foreach (var call in calls)
+                {
+                    var result = broker.Execute(prompt, config.PermissionMode, call, ct);
+                    messages.Add(new("tool", result, CallId: call.Id));
+                    lock (gate) run.Results.Add(new(call, result, round));
+                    events.Publish(channel, new { type = "toolCallResult", generationId, conversationId,
+                        toolCallId = call.Id, toolName = call.Function.Name, result, status = "completed" });
                 }
             }
             if (finish != "stop" || run.Content.Length == 0)
@@ -150,7 +187,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             try
             {
                 var chat = store.Find(conversationId)!;
-                var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now);
+                var turn = new Turn(prompt, generationId, run.Content.ToString(), status, now, run.Results.ToArray());
                 store.Save(chat with { Turns = [.. chat.Turns, turn], Pending = chat.Pending[1..],
                     ContextStart = status == "completed" ? start : chat.ContextStart, UpdatedAt = now }, config.History);
                 queued = chat.Pending.Length - 1;
@@ -187,13 +224,19 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 userMessage = User(run.Chat.Pending[0]), content = run.Content.ToString(),
                 timeline = run.Timeline.Select((item, index) => new { id = $"{run.Id}-{index + 1}",
                     type = item.Kind, content = item.Text.ToString() }).ToArray(),
-                toolCalls = Array.Empty<object>(), queue = store.Find(run.Chat.Id)!.Pending[1..],
+                toolCalls = run.Results.Select(ToolView).ToArray(), queue = store.Find(run.Chat.Id)!.Pending[1..],
             }).ToArray();
             var recoveredDrafts = store.List().Where(c => Visible(c.Id) && c.Pending.Length > 0 && !scheduled.ContainsKey(c.Id))
                 .Select(c => new { conversationId = c.Id, messages = c.Pending }).ToArray();
             return new { type = "generationSnapshot", generations, recoveredDrafts };
         }
     }
+
+    private static object ToolView(ToolResult tool) => new
+    {
+        toolCallId = tool.Call.Id, toolName = tool.Call.Function.Name, tool.Call.Function.Arguments,
+        tool.Result, tool.Round, status = "completed",
+    };
 
     private static object User(Prompt p) => new { id = p.ClientRequestId, role = "user", content = p.Text, createdAt = p.QueuedAt };
 
@@ -223,7 +266,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             var first = Math.Max(0, end - 50);
             var messages = chat.Turns[first..end].SelectMany(t => new object[] { User(t.Prompt),
                 new { id = t.GenerationId, generationId = t.GenerationId, role = "assistant",
-                    content = t.Content, generationStatus = t.Status, createdAt = t.FinishedAt } }).ToArray();
+                    content = t.Content, toolCalls = (t.Results ?? []).Select(ToolView).ToArray(), generationStatus = t.Status, createdAt = t.FinishedAt } }).ToArray();
             var next = first > 0 ? first.ToString() : null;
             if (cursor != null) return new { type = "conversationPageLoaded", id, requestId, messages,
                 hasEarlierMessages = first > 0, cursor = next };

@@ -111,13 +111,13 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
                 break;
 
             case "sendMessage":
-                foreach (var field in new[] { "imageAttachments", "referencedFiles" })
+                foreach (var field in new[] { "imageAttachments" })
                     if (message.TryGetProperty(field, out var attachments) &&
                         (attachments.ValueKind != JsonValueKind.Array || attachments.GetArrayLength() != 0))
                         throw new GenerationException("Attachments require a bound workspace or image adapter.");
                 await generations.SubmitAsync(ReadString(message, "conversationId"),
                     ReadString(message, "clientRequestId") ?? "", ReadString(message, "text") ?? "",
-                    ReadString(message, "modelId"), ReadString(message, "reasoning"), ct);
+                    ReadString(message, "modelId"), ReadString(message, "reasoning"), ReadFiles(message), ct);
                 break;
 
             case "getHistory":
@@ -174,6 +174,24 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
                 });
                 break;
         }
+    }
+
+    private static TextSnapshot[] ReadFiles(JsonElement message)
+    {
+        if (!message.TryGetProperty("referencedFiles", out var files)) return [];
+        if (files.ValueKind != JsonValueKind.Array || files.GetArrayLength() > 16)
+            throw new GenerationException("Invalid attached files.");
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        List<TextSnapshot> result = [];
+        var size = 0;
+        foreach (var file in files.EnumerateArray())
+        {
+            if (ReadString(file, "type") != "file" || ReadString(file, "path") is not { Length: > 0 and <= 1024 } path ||
+                ReadString(file, "content") is not { } text || !names.Add(path) || (size += text.Length) > 128_000)
+                throw new GenerationException("Only distinct inline text snapshots are supported. Live workspace access is unavailable.");
+            result.Add(new(path, text));
+        }
+        return result.ToArray();
     }
 
     private static Task PublishKeyStatusAsync(WebviewHub hub, bool hasKey, string? preview)
