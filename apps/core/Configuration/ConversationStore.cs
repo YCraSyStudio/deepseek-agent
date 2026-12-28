@@ -86,6 +86,7 @@ public sealed class ConversationStore : IConversationStore
     public void Delete(string id)
     {
         File.Delete(Location(id));
+        File.Delete(DraftStore.Location(id));
         memory.Remove(id);
     }
 }

@@ -4,7 +4,7 @@ using YCraSy.Agent.Runtime.Model;
 
 namespace YCraSy.Agent.Runtime.Webview;
 
-public sealed class ProtocolHandler(ConfigService config, GenerationService generations)
+public sealed class ProtocolHandler(ConfigService config, GenerationService generations, DraftStore drafts)
 {
     public const int ProtocolVersion = 5;
 
@@ -48,6 +48,18 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
                     });
                 break;
 
+            case "chatDraft":
+                hub.Publish(await drafts.HandleAsync(message, ct));
+                break;
+            case "selectModel":
+                var model = ReadString(message, "modelId") ?? "";
+                var saved = await config.SaveAsync(JsonSerializer.SerializeToElement(new { model }), ct);
+                if (!saved.Outcome.Success) throw new GenerationException("Invalid model.");
+                hub.Publish(new { type = "modelChanged", modelId = model });
+                break;
+            case "getAvailableTools":
+                hub.Publish(new { type = "availableTools", tools = SnapshotToolBroker.Catalog() });
+                break;
             case "getConfig":
                 var snapshot = await config.ReadAsync(ct);
                 hub.Publish(new Dictionary<string, object?>

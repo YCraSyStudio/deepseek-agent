@@ -14,6 +14,7 @@ builder.WebHost.ConfigureKestrel(options => options.ListenHandle(3));
 
 builder.Services.AddSingleton<WebviewHub>();
 builder.Services.AddSingleton<SettingsStore>();
+builder.Services.AddSingleton<DraftStore>();
 builder.Services.AddSingleton<SecretStore>();
 builder.Services.AddSingleton<ConfigService>();
 builder.Services.AddSingleton<IGenerationEvents>(sp => sp.GetRequiredService<WebviewHub>());

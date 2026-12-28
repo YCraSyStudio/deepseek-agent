@@ -23,6 +23,14 @@ public sealed class SnapshotToolBroker : IToolBroker
         ["search_content"] = ("Find literal text across attached snapshots.", "query"),
     };
 
+    public static object[] Catalog() => Tools.Select(entry => (object)new
+    {
+        name = entry.Key, description = entry.Value.Description,
+        parameters = entry.Value.Parameter is { } name
+            ? new object[] { new { name, type = "string", required = true, description = name } }
+            : Array.Empty<object>(),
+    }).ToArray();
+
     private static bool Permitted(Prompt prompt, string mode) =>
         prompt.Files is { Length: > 0 } && mode is "default" or "auto-approve" or "full-access";
 
