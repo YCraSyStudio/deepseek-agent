@@ -8,7 +8,8 @@ public sealed record ArchivedMessage(string Id, string Role, string Content, lon
 public sealed record HistoryArchive(string Title, string Model, ArchivedMessage[] Messages);
 public sealed record Conversation(string Id, long CreatedAt, long UpdatedAt, Turn[] Turns, Prompt[] Pending,
     int ContextStart = 0, int Version = 1, string? Provider = null,
-    string? Partial = null, string? PartialId = null, int Compactions = 0, HistoryArchive? Archive = null, string? WorkspaceRevision = null)
+    string? Partial = null, string? PartialId = null, int Compactions = 0, HistoryArchive? Archive = null, string? WorkspaceRevision = null,
+    ToolResult[]? PartialResults = null, string? PendingOperation = null)
 {
     public string Title { get { if (Archive != null) return Archive.Title; var line = (Turns.FirstOrDefault()?.Prompt ?? Pending.First()).Text.Split('\n')[0]; return line[..Math.Min(line.Length, 80)]; } }
     public string Model => Archive?.Model ?? Pending.LastOrDefault()?.Model ?? Turns.Last().Prompt.Model;
@@ -92,6 +93,29 @@ public sealed record ContextPlan(int Start, int OutputTokens, int HardLimit, int
         }
         messages.Add(User(prompt, prompt.Model));
         return new(start, output, (int)(input * .95), (int)(input * .8), window, messages);
+    }
+
+    private static long Estimate(ChatMessage message) =>
+        32L + Encoding.UTF8.GetByteCount(message.Content) + Encoding.UTF8.GetByteCount(message.Reasoning ?? "")
+        + 4096L * (message.FileIds?.Length ?? 0)
+        + (message.Calls?.Sum(call => 128L + Encoding.UTF8.GetByteCount(call.Function.Arguments)
+            + Encoding.UTF8.GetByteCount(call.Function.Name) + Encoding.UTF8.GetByteCount(call.Id)) ?? 0);
+
+    public bool FitContinuation(List<ChatMessage> messages, int schemaBytes)
+    {
+        var used = messages.Sum(Estimate) + schemaBytes;
+        if (used <= HardLimit) return false;
+        // Keep the latest result intact and preserve every call/result pair and reasoning field.
+        for (var index = 0; index < messages.Count - 1 && used > SoftLimit; index++)
+        {
+            var item = messages[index];
+            if (item.Role != "tool" || item.Content.Length < 1024) continue;
+            var shorter = item with { Content = Excerpt(item.Content) };
+            messages[index] = shorter;
+            used -= Estimate(item) - Estimate(shorter);
+        }
+        if (used > HardLimit) throw new GenerationException("Tool continuation exceeded the available context.");
+        return true;
     }
 
     private static string Excerpt(string text)

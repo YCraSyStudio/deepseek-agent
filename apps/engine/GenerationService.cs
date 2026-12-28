@@ -146,7 +146,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             {
                 // Interrupted requests are drafts. A fresh submission never replays them to the provider.
                 chat = chat with { Turns = [.. chat.Turns, .. chat.Pending.Select(p =>
-                    Interrupted(chat, p, now))], Pending = [], Partial = null, PartialId = null };
+                    Interrupted(chat, p, now))], Pending = [], Partial = null, PartialId = null, PartialResults = null, PendingOperation = null };
             }
             Prompt[] pending = interrupted == null ? [.. chat.Pending, prompt] : [chat.Pending[0], prompt, .. chat.Pending.Skip(1)];
             chat = chat with { Pending = pending, UpdatedAt = now, Provider = config.BaseUrl, WorkspaceRevision = revision };
@@ -280,6 +280,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             if (prompt.Revision != null)
                 tools = [.. tools, .. EditorBridge.Definitions(config.PermissionMode)];
             List<ChatMessage> messages = [.. plan.Messages];
+            var schemaBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(tools).Length;
             var ids = new HashSet<string>(StringComparer.Ordinal);
             for (var round = 1; round <= 8; round++)
             {
@@ -288,9 +289,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 List<ToolCall> calls = [];
                 finish = null;
                 TokenCounts? counts = null;
-                if (messages.Sum(m => (long)Encoding.UTF8.GetByteCount(m.Content) +
-                    Encoding.UTF8.GetByteCount(m.Reasoning ?? "") + 32) + tools.Length * 1024 > plan.HardLimit)
-                    throw new GenerationException("Tool continuation exceeded the available context.");
+                if (plan.FitContinuation(messages, schemaBytes))
+                    events.Publish(channel, new { type = "contextCompacted", conversationId, generationId });
                 await foreach (var delta in client.StreamAsync(config.BaseUrl, key.Trim(), prompt.Model, messages,
                     config.Temperature, config.TopP, plan.OutputTokens, prompt.Reasoning != "off", prompt.Reasoning, tools, ct))
                 {
@@ -335,11 +335,21 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 foreach (var call in calls)
                 {
                     string result;
+                    var external = EditorBridge.Handles(call.Function.Name);
+                    if (external && config.History)
+                    {
+                        lock (gate)
+                        {
+                            var current = store.Find(conversationId)!;
+                            store.Save(current with { PartialId = generationId, Partial = run.Content.ToString(),
+                                PartialResults = run.Results.ToArray(), PendingOperation = call.Function.Name }, true);
+                        }
+                    }
                     try
                     {
-                        result = EditorBridge.Handles(call.Function.Name)
+                        result = external
                             ? await editor.InvokeAsync(new(channel, prompt.Revision ?? "", conversationId, generationId,
-                                config.PermissionMode, call), ct)
+                                config.PermissionMode, config.BaseUrl, call), ct)
                             : broker.Execute(prompt, config.PermissionMode, call, ct);
                     }
                     catch (GenerationException ex)
@@ -349,9 +359,17 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                             rejected = true, isError = true });
                         throw;
                     }
+                    lock (gate)
+                    {
+                        run.Results.Add(new(call, result, round));
+                        if (external && config.History)
+                        {
+                            var current = store.Find(conversationId)!;
+                            store.Save(current with { PartialResults = run.Results.ToArray(), PendingOperation = null }, true);
+                        }
+                    }
                     ct.ThrowIfCancellationRequested();
                     messages.Add(new("tool", result, CallId: call.Id));
-                    lock (gate) run.Results.Add(new(call, result, round));
                     events.Publish(channel, new { type = "toolCallResult", generationId, conversationId,
                         toolCallId = call.Id, toolName = call.Function.Name, result, status = "completed" });
                 }
@@ -371,9 +389,9 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             try
             {
                 var chat = store.Find(conversationId)!;
-                var turn = new Turn(prompt with { Instructions = null }, generationId, run.Content.ToString(), status, now, run.Results.ToArray(), status is "cancelled" or "interrupted" ? run.StopReason : null, visionCost == null ? usage : UsageAggregate.Combine(visionCost, usage));
+                var turn = new Turn(prompt with { Instructions = null }, generationId, run.Content.ToString() + PendingWarning(chat.PendingOperation), status, now, run.Results.ToArray(), status is "cancelled" or "interrupted" ? run.StopReason : null, visionCost == null ? usage : UsageAggregate.Combine(visionCost, usage));
                 store.Save(chat with { Turns = [.. chat.Turns, turn], Pending = chat.Pending[1..],
-                    Partial = null, PartialId = null,
+                    Partial = null, PartialId = null, PartialResults = null, PendingOperation = null,
                     Compactions = chat.Compactions + (status == "completed" && start > chat.ContextStart ? 1 : 0),
                     ContextStart = status == "completed" ? start : chat.ContextStart, UpdatedAt = now }, config.History);
                 events.Publish(channel, new { type = "conversationUsageUpdated", conversationId,
@@ -406,9 +424,13 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
     private bool Visible(string id) =>
         !privateChats.TryGetValue(id, out var owner) || owner == events.Channel;
 
+    private static string PendingWarning(string? operation) => operation == null ? "" :
+        $"\n[Interrupted during {operation}. Check its effects before retrying.]";
+
     private static Turn Interrupted(Conversation chat, Prompt prompt, long now) =>
         prompt == chat.Pending[0] && chat.PartialId != null
-            ? new(prompt with { Instructions = null }, chat.PartialId, chat.Partial ?? "", "interrupted", now)
+            ? new(prompt with { Instructions = null }, chat.PartialId, (chat.Partial ?? "") + PendingWarning(chat.PendingOperation),
+                "interrupted", now, chat.PartialResults)
             : new(prompt with { Instructions = null }, Guid.NewGuid().ToString("N"), "", "interrupted", now);
 
     private Conversation Idle(string id)
@@ -429,6 +451,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             store.Save(chat with { Pending = chat.Pending.Where(p => p != prompt).ToArray(),
                 Turns = [.. chat.Turns, Interrupted(chat, prompt, now)], UpdatedAt = now,
                 Partial = prompt == chat.Pending[0] ? null : chat.Partial,
+                PartialResults = prompt == chat.Pending[0] ? null : chat.PartialResults,
+                PendingOperation = prompt == chat.Pending[0] ? null : chat.PendingOperation,
                 PartialId = prompt == chat.Pending[0] ? null : chat.PartialId }, !privateChats.ContainsKey(id));
         }
     }

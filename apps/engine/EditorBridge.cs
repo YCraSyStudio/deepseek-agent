@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace YCraSy.Agent.Runtime.Model;
 
 public sealed record EditorOperation(string Channel, string Revision, string ConversationId,
-    string GenerationId, string Mode, ToolCall Call);
+    string GenerationId, string Mode, string BaseUrl, ToolCall Call);
 public sealed record EditorReply(string Operation, string? Result);
 
 public sealed class EditorBridge(IGenerationEvents events, IGenerationSettings settings)
@@ -39,6 +39,12 @@ public sealed class EditorBridge(IGenerationEvents events, IGenerationSettings s
                     key => key, _ => new { type = "string" }), required = t.Value.Arguments, additionalProperties = false }
             }
         });
+
+    public static IEnumerable<object> Catalog(string mode) => Tools.Where(t => Allowed(t.Key, mode)).Select(t => new
+    {
+        name = t.Key, description = t.Value.Description,
+        parameters = t.Value.Arguments.Select(name => new { name, type = "string", required = true, description = name })
+    });
 
     public static bool Handles(string name) => Tools.ContainsKey(name);
 
@@ -78,7 +84,7 @@ public sealed class EditorBridge(IGenerationEvents events, IGenerationSettings s
         if (reply.Operation == "claim")
         {
             var current = await settings.ReadSettingsAsync(ct);
-            return current.PermissionMode == entry.Operation.Mode && pending.ContainsKey(id) &&
+            return current.BaseUrl == entry.Operation.BaseUrl && current.PermissionMode == entry.Operation.Mode && pending.ContainsKey(id) &&
                 Interlocked.CompareExchange(ref entry.Claimed, 1, 0) == 0;
         }
         if (reply.Operation == "reject")

@@ -73,7 +73,13 @@ public sealed partial class ProtocolHandler(ConfigService config, GenerationServ
                 hub.Publish(new { type = "modelChanged", modelId = model });
                 break;
             case "getAvailableTools":
-                hub.Publish(new { type = "availableTools", tools = SnapshotToolBroker.Catalog() });
+                var catalog = SnapshotToolBroker.Catalog();
+                if (revision != null)
+                {
+                    var mode = (await config.ReadAsync(ct)).Config["permissionMode"] as string ?? "";
+                    catalog = [.. catalog, .. EditorBridge.Catalog(mode)];
+                }
+                hub.Publish(new { type = "availableTools", tools = catalog });
                 break;
             case "testConnection":
                 var connected = await config.CheckProviderAsync(ReadString(message, "baseUrl"),
