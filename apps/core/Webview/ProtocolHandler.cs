@@ -60,6 +60,12 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
             case "getAvailableTools":
                 hub.Publish(new { type = "availableTools", tools = SnapshotToolBroker.Catalog() });
                 break;
+            case "testConnection":
+                var connected = await config.CheckProviderAsync(ReadString(message, "baseUrl"),
+                    ReadString(message, "apiKey"), ReadString(message, "model"), ct);
+                hub.Publish(new { type = "connectionTestResult", success = connected,
+                    error = connected ? null : "Could not verify the selected model using the provider model list." });
+                break;
             case "getConfig":
                 var snapshot = await config.ReadAsync(ct);
                 hub.Publish(new Dictionary<string, object?>
@@ -124,10 +130,9 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
 
             case "steerGeneration":
             case "sendMessage":
-                foreach (var field in new[] { "imageAttachments" })
-                    if (message.TryGetProperty(field, out var attachments) &&
-                        (attachments.ValueKind != JsonValueKind.Array || attachments.GetArrayLength() != 0))
-                        throw new GenerationException("Attachments require a bound workspace or image adapter.");
+                if (message.TryGetProperty("imageAttachments", out var attachments) &&
+                    (attachments.ValueKind != JsonValueKind.Array || attachments.GetArrayLength() != 0))
+                    throw new GenerationException("Images require a bound image adapter.");
                 await generations.SubmitAsync(ReadString(message, "conversationId"),
                     ReadString(message, "clientRequestId") ?? "", ReadString(message, "text") ?? "",
                     ReadString(message, "modelId"), ReadString(message, "reasoning"), ReadFiles(message), ct,
@@ -225,6 +230,7 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
 
     private static Task PublishKeyStatusAsync(WebviewHub hub, bool hasKey, string? preview)
     {
+        hub.Publish(new { type = "apiKeyStatusSettings", status = hasKey ? "configured" : "missing", keyPreview = preview });
         hub.Publish(new Dictionary<string, object?>
         {
             ["type"] = "apiKeyStatus",

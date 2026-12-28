@@ -24,7 +24,6 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
         {
             ["model"] = model,
             ["stream"] = true,
-            ["stream_options"] = new { include_usage = true },
             ["thinking"] = new { type = thinking ? "enabled" : "disabled" },
             ["max_tokens"] = maxTokens,
             ["messages"] = messages.Select(message =>
@@ -36,6 +35,8 @@ public sealed class DeepSeekClient(HttpClient http) : IModelClient
                 return wire;
             }).ToArray(),
         };
+        if (baseUrl is "https://api.deepseek.com" or "https://api.deepseek.com/v1" or "https://api.deepseek.com/beta")
+            payload["stream_options"] = new { include_usage = true };
         if (tools.Length > 0) payload["tools"] = tools;
         if (thinking) payload["reasoning_effort"] = reasoning;
         else

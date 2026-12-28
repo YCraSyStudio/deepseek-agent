@@ -16,6 +16,7 @@ public sealed class WebviewHub : YCraSy.Agent.Runtime.Model.IGenerationEvents
     private readonly List<HubEvent> recent = [];
     private readonly List<Subscriber> subscribers = [];
     private long lastId;
+    private long bufferedCharacters;
     private readonly AsyncLocal<string?> current = new();
     public string Channel => current.Value ?? throw new InvalidOperationException("Missing client channel.");
     public void Bind(string channel) => current.Value = channel;
@@ -27,22 +28,19 @@ public sealed class WebviewHub : YCraSy.Agent.Runtime.Model.IGenerationEvents
     {
         var json = JsonSerializer.Serialize(message, Json);
         HubEvent hubEvent;
-        Subscriber[] targets;
         lock (gate)
         {
             hubEvent = new HubEvent(++lastId, json, channel);
             recent.Add(hubEvent);
-            if (recent.Count > BufferLimit)
+            bufferedCharacters += json.Length;
+            while (recent.Count > BufferLimit || (bufferedCharacters > 8_388_608 && recent.Count > 1))
             {
+                bufferedCharacters -= recent[0].Json.Length;
                 recent.RemoveAt(0);
             }
-
-            targets = [.. subscribers.Where(s => s.Channel == channel)];
-        }
-
-        foreach (var subscriber in targets)
-        {
-            subscriber.Queue.Writer.TryWrite(hubEvent);
+            // Preserve the same event order for live delivery and reconnect replay.
+            foreach (var subscriber in subscribers.Where(s => s.Channel == channel))
+                subscriber.Queue.Writer.TryWrite(hubEvent);
         }
     }
 
@@ -53,6 +51,7 @@ public sealed class WebviewHub : YCraSy.Agent.Runtime.Model.IGenerationEvents
         lock (gate)
         {
             var lastSeen = LastEventId(context);
+            if (lastSeen > lastId) lastSeen = 0;
             replay = [.. recent.Where(item => item.Channel == subscriber.Channel && item.Id > lastSeen)];
             subscribers.Add(subscriber);
         }
