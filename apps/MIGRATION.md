@@ -3,7 +3,40 @@
 Base de referencia de TypeScript en `develop` — `f936181`. La reorganización de
 `android/mobile-mvp-rebased` (`4a676b2`) sitúa la referencia en `apps/vscode/src`.
 El plan de fases de `wiki/architecture/agent-core-migration.md` es histórico.
-Este documento describe el alcance implementado y las diferencias pendientes.
+
+## Integración (2026-12-28)
+
+La rama `feat/aspnet-core-final` conserva el checkout recuperado de la migración
+(`2ffea1708bbf97f2a7212084e99eb3f7eb098914`) y agrega los módulos compilados
+de forma independiente:
+
+- [`sandbox`](sandbox/README.md): ejecución Linux y broker de snapshots/importaciones.
+- [`sandbox.windows`](sandbox.windows/README.md): backend MXC opcional y broker de
+  lectura/captura Windows.
+- [`history`](history/README.md): índice SQLite FTS5 derivado del historial autorizado.
+- [`persistent`](persistent/README.md): motor de objetivos persistentes, presupuesto,
+  verificación, cancelación y reconciliación de operaciones interrumpidas.
+
+La entrada de producción de la extensión (`apps/vscode/src/Extension.ts`) ya
+registra únicamente el cliente del servicio. Se conserva el motor TypeScript
+anterior como referencia y para sus pruebas. El inventario de paridad de abajo
+describe la fase anterior y no acredita paridad funcional del cliente actual.
+
+Los cuatro módulos nuevos están en el mismo árbol Git, pero no se activan aún
+desde el motor/servicio: `Program.cs` sigue registrando `SnapshotToolBroker`.
+Queda implementar los adaptadores y políticas de autorización, enlazar el índice
+al almacenamiento, y registrar el coordinador Persistent con el proveedor y el
+ejecutor de herramientas. No habilitar un backend nativo sin validación en su
+sistema; el servicio ASP.NET todavía exige activación por socket de Linux.
+
+Validación de esta integración: .NET SDK 10.0.405 compiló en Release el servicio,
+motor, relay SSH, sandbox Linux/Windows, historial y Persistent con cero errores
+y advertencias. Node 26.15.1 y npm 11.21.3 (distribuido con Node) completaron
+`npm run compile` y `npm run build`. No se ejecutaron ni modificaron pruebas. No
+se compiló Android ni se ejecutaron el servicio, proveedores o sandboxes nativos.
+Esta es una rama de integración de código, no una versión de producción.
+
+## Inventario histórico de la migración previa
 
 ## Activación y propiedad de datos
 
