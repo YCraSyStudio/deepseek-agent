@@ -1,3 +1,4 @@
+import { readLocalSnapshot } from "../workspace/ReadLocalSnapshot";
 import { detectImageMediaType } from "@/infrastructure/images/ImageFormat";
 import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
@@ -48,7 +49,7 @@ export class ImageAttachmentController {
           contextUris.push(uri);
           continue;
         }
-        const bytes = await vscode.workspace.fs.readFile(uri);
+        const bytes = await readLocalSnapshot(uri, MAX_IMAGE_BYTES);
         if (!detectImageMediaType(bytes)) {
           contextUris.push(uri);
           continue;

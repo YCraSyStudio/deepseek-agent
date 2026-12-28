@@ -1,3 +1,4 @@
+import { readSnapshot } from "./ReadSnapshot";
 import { createFileIfMissing } from "./CreateFileIfMissing";
 import { isInstructionName } from "@/shared/instructions/InstructionNames";
 import { instructionTemplate } from "@/shared/instructions/InstructionTemplates";
@@ -173,6 +174,10 @@ async function instructionDirectory(
 }
 
 async function readInstruction(file: string, limit: number, complete: boolean): Promise<string> {
+  if (process.platform === "linux") {
+    const bytes = await readSnapshot(file, complete ? Math.min(MAX_BYTES, limit) : MAX_BYTES);
+    return bytes.subarray(0, limit).toString("utf8");
+  }
   const info = await lstat(file);
   if (!info.isFile() || info.isSymbolicLink()) {
     throw new Error("Instructions must be regular Markdown files.");

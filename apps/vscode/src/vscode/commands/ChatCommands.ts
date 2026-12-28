@@ -1,12 +1,8 @@
+import { readLocalSnapshot } from "../workspace/ReadLocalSnapshot";
 import * as cp from "node:child_process";
 import { promisify } from "node:util";
 import * as vscode from "vscode";
 import { logError } from "@/shared/logging/Logger";
-interface ChatClient {
-  startNewChat(): Promise<void>;
-  setDraft(text: string): Promise<void>;
-  addReferencedFiles(files: ReferencedFilePayload[]): Promise<void>;
-}
 import {
   captureCurrentWorkspaceBinding,
   captureWorkspaceRunSnapshot,
@@ -15,6 +11,12 @@ import {
 } from "@/vscode/workspace";
 import { randomUUID } from "node:crypto";
 import type { ReferencedFilePayload } from "@/contracts";
+
+interface ChatClient {
+  startNewChat(): Promise<void>;
+  setDraft(text: string): Promise<void>;
+  addReferencedFiles(files: ReferencedFilePayload[]): Promise<void>;
+}
 
 const execFile = promisify(cp.execFile);
 const MAX_REFERENCE_BYTES = 1024 * 1024;
@@ -189,7 +191,7 @@ async function createReferenceFromUri(uri: vscode.Uri): Promise<ReferencedFilePa
 
     const name = getName(uri);
     let metadata = getReferenceMetadata(uri);
-    if (metadata.scope === "external-snapshot" && stat.size > MAX_REFERENCE_BYTES) {
+    if (stat.size > MAX_REFERENCE_BYTES) {
       await vscode.window.showWarningMessage(
         `"${name}" exceeds the 1 MiB limit for external context snapshots.`,
       );
@@ -207,7 +209,7 @@ async function createReferenceFromUri(uri: vscode.Uri): Promise<ReferencedFilePa
       metadata = { scope: "external-snapshot" };
     }
     const bytes =
-      stat.size <= MAX_REFERENCE_BYTES ? await vscode.workspace.fs.readFile(uri) : undefined;
+      await readLocalSnapshot(uri, MAX_REFERENCE_BYTES);
     if (bytes && looksBinary(bytes)) {
       await vscode.window.showWarningMessage(`"${name}" appears to be binary and was not added.`);
       return null;

@@ -1,3 +1,4 @@
+import { readLocalSnapshot } from "../workspace/ReadLocalSnapshot";
 import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
 import * as path from "node:path";
@@ -78,7 +79,7 @@ export async function createContextFile(
   if (stat.type !== vscode.FileType.File || stat.size > 1024 * 1024) {
     return undefined;
   }
-  const contentBytes = await vscode.workspace.fs.readFile(uri);
+  const contentBytes = await readLocalSnapshot(uri, 1024 * 1024);
   if (looksBinary(contentBytes)) {
     return undefined;
   }
