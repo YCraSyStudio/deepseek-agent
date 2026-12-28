@@ -39,6 +39,7 @@ builder.Services.AddHttpClient<IModelClient, DeepSeekClient>().RemoveAllLoggers(
 builder.Services.AddSingleton<IToolBroker, SnapshotToolBroker>();
 builder.Services.AddSingleton<GenerationService>();
 builder.Services.AddSingleton<EditorService>();
+builder.Services.AddSingleton<EditorBridge>();
 builder.Services.AddSingleton<ProtocolHandler>();
 builder.Services.AddHostedService<EngineLifetime>();
 
@@ -62,6 +63,14 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.MapPost("/api/editor/reply/{id}", async (string id, HttpContext context, EditorReply reply, EditorBridge bridge) =>
+{
+    if (context.Request.Headers.ContainsKey("Origin") || context.Request.Headers["X-YcraSy-Client"] != "extension" ||
+        !Guid.TryParseExact(context.Request.Headers["X-YcraSy-Channel"], "N", out var channel))
+        return Results.StatusCode(403);
+    return await bridge.ReplyAsync(channel.ToString("N"), id, reply, context.RequestAborted)
+        ? Results.NoContent() : Results.Conflict();
+}).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(1024 * 1024));
 app.MapPost("/api/editor/completion", async (HttpContext context, EditorRequest input, EditorService editor) =>
 {
     if (context.Request.Headers.ContainsKey("Origin") || context.Request.Headers["X-YcraSy-Client"] != "extension")
@@ -137,7 +146,11 @@ async Task PostAsync(HttpContext context)
     }
 
     using var document = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
-    await protocol.HandleAsync(document.RootElement, hub, context.RequestAborted);
+    string? revision = null;
+    if (context.Request.Headers["X-YcraSy-Client"] == "extension" && !context.Request.Headers.ContainsKey("Origin")
+        && context.Request.Headers["X-YcraSy-Revision"].ToString() is { Length: > 0 and <= 256 } provided)
+        revision = provided;
+    await protocol.HandleAsync(document.RootElement, hub, context.RequestAborted, revision);
     context.Response.StatusCode = StatusCodes.Status202Accepted;
 }
 

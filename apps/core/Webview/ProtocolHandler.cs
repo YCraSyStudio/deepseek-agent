@@ -8,9 +8,9 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
 {
     public const int ProtocolVersion = 5;
 
-    public async Task HandleAsync(JsonElement message, WebviewHub hub, CancellationToken ct)
+    public async Task HandleAsync(JsonElement message, WebviewHub hub, CancellationToken ct, string? revision)
     {
-        try { await DispatchAsync(message, hub, ct); }
+        try { await DispatchAsync(message, hub, ct, revision); }
         catch (GenerationException ex) { Reject(message, hub, ex.Message); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or InvalidDataException or KeyNotFoundException or FormatException)
         {
@@ -22,7 +22,7 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
         hub.Publish(new { type = "requestRejected", requestId = ReadRequestId(message) ?? ReadString(message, "clientRequestId"),
             action = ReadString(message, "type"), error });
 
-    private async Task DispatchAsync(JsonElement message, WebviewHub hub, CancellationToken ct)
+    private async Task DispatchAsync(JsonElement message, WebviewHub hub, CancellationToken ct, string? revision)
     {
         var type = message.ValueKind == JsonValueKind.Object && message.TryGetProperty("type", out var kind)
             ? kind.GetString()
@@ -136,7 +136,7 @@ public sealed class ProtocolHandler(ConfigService config, GenerationService gene
                 await generations.SubmitAsync(ReadString(message, "conversationId"),
                     ReadString(message, "clientRequestId") ?? "", ReadString(message, "text") ?? "",
                     ReadString(message, "modelId"), ReadString(message, "reasoning"), ReadFiles(message), ct,
-                    type == "steerGeneration" ? ReadString(message, "generationId") ?? "" : null);
+                    type == "steerGeneration" ? ReadString(message, "generationId") ?? "" : null, revision);
                 break;
 
             case "consumeRecoveredDraft":

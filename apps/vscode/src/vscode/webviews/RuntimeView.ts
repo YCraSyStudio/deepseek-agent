@@ -1,3 +1,5 @@
+import { RuntimeEditor } from "./RuntimeEditor";
+import { insertCodeIntoActiveEditor, getPathCompletionItems } from "../editor/EditorActions";
 import { RuntimeCompletions } from "../completions/RuntimeCompletions";
 import { registerEditorFeatures } from "../completions/EditorFeatures";
 import { ChatSuggestionController } from "./ChatSuggestionController";
@@ -26,7 +28,9 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("deepseek-agent.clearDiagnostics", () => clearDiagnostics()),
   );
   const channel = randomUUID().replaceAll("-", "");
-  const headers = { "X-YcraSy-Channel": channel };
+  const editor = new RuntimeEditor(socketPath, channel);
+  context.subscriptions.push(editor);
+  const headers = { "X-YcraSy-Channel": channel, "X-YcraSy-Client": "extension" };
   let current: vscode.WebviewView | undefined;
   let queue = Promise.resolve();
   let lastId = "0";
@@ -37,13 +41,27 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
       suggestions.handle(message, view);
       return;
     }
+    if (message.type === "getWorkspaceContext") {
+      void view.webview.postMessage({ ...message, type: "workspaceContextChanged", context: editor.context() });
+      return;
+    }
+    const revision = editor.revision;
     queue = queue.then(async () => {
       if (view !== current) return;
+      if (revision !== editor.revision) throw new Error("Workspace changed");
+      if (message.type === "insertCode" || message.type === "getPathCompletions") {
+        if (!revision || message.workspaceRevision !== revision) throw new Error("Workspace unavailable");
+        const binding = editor.context().binding;
+        if (message.type === "insertCode") return insertCodeIntoActiveEditor(message.code, binding);
+        const items = await getPathCompletionItems(message.query, binding);
+        if (revision === editor.revision) await view.webview.postMessage({ ...message, type: "pathCompletions", items });
+        return;
+      }
       if (message.type === "copyCode") return void await vscode.env.clipboard.writeText(message.code);
       await new Promise<void>((resolve, reject) => {
         const req = request({
           socketPath, path: "/ui/post", method: "POST",
-          headers: { ...headers, "Content-Type": "application/json" },
+          headers: { ...headers, "Content-Type": "application/json", ...(revision ? { "X-YcraSy-Revision": revision } : {}) },
           signal: AbortSignal.timeout(20_000),
         }, (res) => {
           res.resume();
@@ -91,7 +109,7 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
             completions.update(event.config);
           }
           lastId = id;
-          void view.webview.postMessage(event);
+          if (!editor.receive(event)) void view.webview.postMessage(event);
         } catch { res.destroy(); }
       });
     });
@@ -110,6 +128,7 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
         view.webview.options = { enableScripts: true, localResourceRoots: [dist] };
         const registration = registerWebviewProtocol(view, (message) => post(message, view));
         view.onDidDispose(() => {
+          editor.cancelAll();
           suggestions.dispose();
           controller.abort();
           registration.dispose();

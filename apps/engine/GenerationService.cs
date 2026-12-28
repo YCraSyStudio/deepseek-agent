@@ -3,7 +3,7 @@ using System.Text;
 namespace YCraSy.Agent.Runtime.Model;
 
 public sealed class GenerationService(IConversationStore store, IGenerationSettings settings,
-    IModelClient client, IGenerationEvents events, IToolBroker broker)
+    IModelClient client, IGenerationEvents events, IToolBroker broker, EditorBridge editor)
 {
     private sealed class Run(Conversation chat, ModelSettings config, string channel)
     {
@@ -50,7 +50,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         }
     }
 
-    public async Task SubmitAsync(string? id, string requestId, string text, string? model, string? reasoning, TextSnapshot[] files, CancellationToken ct, string? steer = null)
+    public async Task SubmitAsync(string? id, string requestId, string text, string? model, string? reasoning, TextSnapshot[] files, CancellationToken ct, string? steer = null, string? revision = null)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > 200_000 || requestId.Length is 0 or > 128 ||
             model?.Length > 120) throw new GenerationException("Invalid message or model.");
@@ -58,7 +58,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var prompt = new Prompt(requestId, text, now, string.IsNullOrWhiteSpace(model) ? config.Model : model,
             reasoning switch { "off" => "off", "low" or "minimal" => "low", "max" => "max",
-                null => config.Thinking ? config.Reasoning : "off", _ => "high" }, files);
+                null => config.Thinking ? config.Reasoning : "off", _ => "high" }, files, revision);
         lock (gate)
         {
             ct.ThrowIfCancellationRequested();
@@ -75,6 +75,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 throw new GenerationException("The generation is no longer active.");
             var chat = id == null ? new Conversation(Guid.NewGuid().ToString("N"), now, now, [], [])
                 : store.Find(id) ?? throw new GenerationException("Unknown conversation.");
+            if (id != null && chat.WorkspaceRevision != revision)
+                throw new GenerationException("Workspace changed. Reopen the original workspace or start a new conversation.");
             if (chat.Archive != null)
                 throw new GenerationException("Imported history is read-only. Start a new chat to send a message.");
             if (id != null && (privateChats.ContainsKey(id) == config.History || !Visible(id)))
@@ -95,7 +97,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                     Interrupted(chat, p, now))], Pending = [], Partial = null, PartialId = null };
             }
             Prompt[] pending = interrupted == null ? [.. chat.Pending, prompt] : [chat.Pending[0], prompt, .. chat.Pending.Skip(1)];
-            chat = chat with { Pending = pending, UpdatedAt = now, Provider = config.BaseUrl };
+            chat = chat with { Pending = pending, UpdatedAt = now, Provider = config.BaseUrl, WorkspaceRevision = revision };
             var bytes = pending.Sum(Size);
             if (queueBytes.Values.Sum() - queueBytes.GetValueOrDefault(chat.Id) + bytes > QueueBudget)
                 throw new GenerationException("Queued conversation data exceeds the account limit.");
@@ -199,6 +201,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                     plan.Messages[^1]] };
             }
             var tools = broker.Definitions(prompt, config.PermissionMode);
+            if (prompt.Revision != null)
+                tools = [.. tools, .. EditorBridge.Definitions(config.PermissionMode)];
             List<ChatMessage> messages = [.. plan.Messages];
             var ids = new HashSet<string>(StringComparer.Ordinal);
             for (var round = 1; round <= 8; round++)
@@ -254,7 +258,22 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                         toolCallIds = calls.Select(call => call.Id).ToArray() } });
                 foreach (var call in calls)
                 {
-                    var result = broker.Execute(prompt, config.PermissionMode, call, ct);
+                    string result;
+                    try
+                    {
+                        result = EditorBridge.Handles(call.Function.Name)
+                            ? await editor.InvokeAsync(new(channel, prompt.Revision ?? "", conversationId, generationId,
+                                config.PermissionMode, call), ct)
+                            : broker.Execute(prompt, config.PermissionMode, call, ct);
+                    }
+                    catch (GenerationException ex)
+                    {
+                        events.Publish(channel, new { type = "toolCallResult", generationId, conversationId,
+                            toolCallId = call.Id, toolName = call.Function.Name, result = ex.Message, status = "rejected",
+                            rejected = true, isError = true });
+                        throw;
+                    }
+                    ct.ThrowIfCancellationRequested();
                     messages.Add(new("tool", result, CallId: call.Id));
                     lock (gate) run.Results.Add(new(call, result, round));
                     events.Publish(channel, new { type = "toolCallResult", generationId, conversationId,
