@@ -32,7 +32,8 @@ public interface IGenerationEvents
 }
 
 public sealed record ModelSettings(string BaseUrl, string Model, int MaxTokens, double Temperature,
-    double TopP, int Concurrency, bool History, string PermissionMode, bool Thinking, string Reasoning);
+    double TopP, int Concurrency, bool History, string PermissionMode, bool Thinking, string Reasoning,
+    bool Beta, bool EditorSuggestions, bool ChatSuggestions);
 
 public interface IGenerationSettings
 {

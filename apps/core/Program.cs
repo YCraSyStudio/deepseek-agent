@@ -38,6 +38,7 @@ builder.Services.AddHttpClient<IModelClient, DeepSeekClient>().RemoveAllLoggers(
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddSingleton<IToolBroker, SnapshotToolBroker>();
 builder.Services.AddSingleton<GenerationService>();
+builder.Services.AddSingleton<EditorService>();
 builder.Services.AddSingleton<ProtocolHandler>();
 builder.Services.AddHostedService<EngineLifetime>();
 
@@ -61,6 +62,16 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.MapPost("/api/editor/completion", async (HttpContext context, EditorRequest input, EditorService editor) =>
+{
+    if (context.Request.Headers.ContainsKey("Origin") || context.Request.Headers["X-YcraSy-Client"] != "extension")
+        return Results.StatusCode(403);
+    context.Response.Headers.CacheControl = "no-store";
+    try { return Results.Ok(new { text = await editor.GenerateAsync(input, context.RequestAborted) }); }
+    catch (GenerationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+    catch (OperationCanceledException) { return Results.StatusCode(408); }
+    catch (Exception) { return Results.StatusCode(502); }
+}).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(1024 * 1024));
 app.MapPost("/api/history/import", HistoryImport.ImportAsync)
     .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(64 * 1024 * 1024));
 app.MapMethods("/api/provider", ["GET", "POST", "DELETE"], ProviderTransport.ForwardAsync);

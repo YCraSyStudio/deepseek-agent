@@ -1,3 +1,7 @@
+import { RuntimeCompletions } from "../completions/RuntimeCompletions";
+import { registerEditorFeatures } from "../completions/EditorFeatures";
+import { ChatSuggestionController } from "./ChatSuggestionController";
+import { clearDiagnostics, showDiagnostics } from "@/shared/logging/Logger";
 import { randomUUID } from "node:crypto";
 import { request } from "node:http";
 import { getuid } from "node:process";
@@ -14,6 +18,13 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
     throw new Error("The .NET chat service requires a Linux account socket.");
   }
   const socketPath = `/run/user/${getuid()}/ycrasy-agent.sock`;
+  const completions = new RuntimeCompletions(socketPath);
+  const suggestions = new ChatSuggestionController(completions);
+  registerEditorFeatures(context, completions);
+  context.subscriptions.push(completions, suggestions,
+    vscode.commands.registerCommand("deepseek-agent.showDiagnostics", () => showDiagnostics()),
+    vscode.commands.registerCommand("deepseek-agent.clearDiagnostics", () => clearDiagnostics()),
+  );
   const channel = randomUUID().replaceAll("-", "");
   const headers = { "X-YcraSy-Channel": channel };
   let current: vscode.WebviewView | undefined;
@@ -22,6 +33,10 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
   let connection: AbortController | undefined;
 
   function post(message: WebviewToHandlerMessage, view: vscode.WebviewView): void {
+    if (message.type === "getChatSuggestion" || message.type === "cancelChatSuggestion") {
+      suggestions.handle(message, view);
+      return;
+    }
     queue = queue.then(async () => {
       if (view !== current) return;
       if (message.type === "copyCode") return void await vscode.env.clipboard.writeText(message.code);
@@ -71,7 +86,10 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
         if (line.startsWith("id: ")) id = line.slice(4);
         if (!line.startsWith("data: ") || signal.aborted) return;
         try {
-          const event: unknown = JSON.parse(line.slice(6));
+          const event = JSON.parse(line.slice(6));
+          if ((event.type === "configLoaded" || event.type === "configUpdateResult") && event.config) {
+            completions.update(event.config);
+          }
           lastId = id;
           void view.webview.postMessage(event);
         } catch { res.destroy(); }
@@ -92,6 +110,7 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
         view.webview.options = { enableScripts: true, localResourceRoots: [dist] };
         const registration = registerWebviewProtocol(view, (message) => post(message, view));
         view.onDidDispose(() => {
+          suggestions.dispose();
           controller.abort();
           registration.dispose();
           if (current === view) current = undefined;

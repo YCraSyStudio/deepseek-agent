@@ -1,12 +1,12 @@
 import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
-import { CompletionService } from "./CompletionService";
+import type { CompletionService } from "./CompletionService";
 import { allowsAutomaticCompletion, resolveEditorTarget, surroundingCode } from "./EditorContext";
 import { logWarning } from "@/shared/logging/Logger";
 
 export function registerEditorFeatures(
   context: vscode.ExtensionContext,
-  service: CompletionService,
+  service: Pick<CompletionService, "edit" | "enabled" | "suggest">,
 ): void {
   const previews = new Map<string, string>();
   context.subscriptions.push(
@@ -162,7 +162,7 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export function createEditorCompletionProvider(
-  service: CompletionService,
+  service: Pick<CompletionService, "edit" | "enabled" | "suggest">,
 ): vscode.InlineCompletionItemProvider {
   return {
     async provideInlineCompletionItems(document, position, completionContext, token) {

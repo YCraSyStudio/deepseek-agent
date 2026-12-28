@@ -11,7 +11,7 @@ type SuggestionMessage = Extract<
 export class ChatSuggestionController {
   private active?: { requestId: string; controller: AbortController };
 
-  constructor(private readonly service: CompletionService) {}
+  constructor(private readonly service: Pick<CompletionService, "suggest">) {}
 
   handle(message: SuggestionMessage, view: vscode.WebviewView): void {
     if (message.type === "cancelChatSuggestion") {
