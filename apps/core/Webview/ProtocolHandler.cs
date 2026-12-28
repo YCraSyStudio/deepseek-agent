@@ -242,7 +242,7 @@ public sealed partial class ProtocolHandler(ConfigService config, GenerationServ
         foreach (var file in files.EnumerateArray())
         {
             if (ReadString(file, "type") != "file" || ReadString(file, "path") is not { Length: > 0 and <= 1024 } path ||
-                ReadString(file, "content") is not { } text || !names.Add(path) || (size += text.Length) > 128_000)
+                ReadString(file, "content") is not { } text || !names.Add(path) || (size += text.Length) > 2_097_152)
                 throw new GenerationException("Only distinct inline text snapshots are supported. Live workspace access is unavailable.");
             result.Add(new(path, text));
         }

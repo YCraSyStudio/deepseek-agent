@@ -9,7 +9,7 @@ public sealed record HistoryArchive(string Title, string Model, ArchivedMessage[
 public sealed record Conversation(string Id, long CreatedAt, long UpdatedAt, Turn[] Turns, Prompt[] Pending,
     int ContextStart = 0, int Version = 1, string? Provider = null,
     string? Partial = null, string? PartialId = null, int Compactions = 0, HistoryArchive? Archive = null, string? WorkspaceRevision = null,
-    ToolResult[]? PartialResults = null, string? PendingOperation = null)
+    ToolResult[]? PartialResults = null, string? PendingOperation = null, ContextSummary? Summary = null)
 {
     public string Title { get { if (Archive != null) return Archive.Title; var line = (Turns.FirstOrDefault()?.Prompt ?? Pending.First()).Text.Split('\n')[0]; return line[..Math.Min(line.Length, 80)]; } }
     public string Model => Archive?.Model ?? Pending.LastOrDefault()?.Model ?? Turns.Last().Prompt.Model;

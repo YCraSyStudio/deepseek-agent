@@ -19,7 +19,8 @@ public sealed class SnapshotToolBroker : IToolBroker
     private static readonly Dictionary<string, (string Description, string? Parameter)> Tools = new()
     {
         ["list_workspace"] = ("List only the text snapshots attached to this request.", null),
-        ["read_file"] = ("Read an attached snapshot by exact label. Host files are unavailable.", "path"),
+        ["read_file"] = ("Read up to 24000 characters of an attached snapshot by exact label. For the next page use read_file_page.", "path"),
+        ["read_file_page"] = ("Read the next page using the exact cursor from a prior read_file or read_file_page result.", "cursor"),
         ["search_content"] = ("Find literal text across attached snapshots.", "query"),
     };
 
@@ -62,12 +63,27 @@ public sealed class SnapshotToolBroker : IToolBroker
         if (!root.TryGetProperty(definition.Parameter, out var value) || value.ValueKind != JsonValueKind.String ||
             value.GetString() is not { Length: > 0 and <= 1024 } argument)
             throw new GenerationException("Invalid tool parameter.");
-        if (call.Function.Name == "read_file")
-            return files.SingleOrDefault(f => f.Path == argument)?.Content
-                ?? throw new GenerationException("Requested snapshot was not attached.");
+        if (call.Function.Name is "read_file" or "read_file_page")
+        {
+            var index = Array.FindIndex(files, f => f.Path == argument);
+            var offset = 0;
+            if (call.Function.Name == "read_file_page")
+            {
+                var parts = argument.Split(':');
+                if (parts.Length != 2 || !int.TryParse(parts[0], out index) || !int.TryParse(parts[1], out offset))
+                    throw new GenerationException("Invalid snapshot cursor.");
+            }
+            if (index < 0 || index >= files.Length || offset < 0 || offset > files[index].Content.Length)
+                throw new GenerationException("Requested snapshot was not attached.");
+            var text = files[index].Content;
+            var end = Math.Min(offset + 24000, text.Length);
+            if (end < text.Length && char.IsHighSurrogate(text[end - 1])) end--;
+            return JsonSerializer.Serialize(new { files[index].Path, text = text[offset..end],
+                cursor = end == text.Length ? null : $"{index}:{end}" });
+        }
         var matches = files.SelectMany(file => file.Content.Split('\n').Select((text, i) =>
             new { path = file.Path, line = i + 1, text })).Where(row => row.text.Contains(argument, StringComparison.Ordinal))
-            .Take(100);
+            .Take(100).Select(row => new { row.path, row.line, text = row.text[..Math.Min(row.text.Length, 512)] });
         return JsonSerializer.Serialize(matches);
     }
 }

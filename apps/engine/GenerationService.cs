@@ -226,6 +226,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
         string? finish = null;
         string? error = null;
         var start = run.Chat.ContextStart;
+        var summary = run.Chat.Summary;
         UsageAggregate? visionCost = null;
         var usage = new UsageAggregate { Model = prompt.Model,
             OfficialEndpoint = config.BaseUrl is "https://api.deepseek.com" or "https://api.deepseek.com/v1" or "https://api.deepseek.com/beta" };
@@ -241,6 +242,14 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             }
             var key = await settings.ReadKeyAsync(config.BaseUrl, ct);
             if (string.IsNullOrWhiteSpace(key)) throw new GenerationException("Configure a provider credential first.");
+            summary = await ContextSummary.CreateAsync(client, config, key, run.Chat, start, prompt.Model, usage, ct);
+            if (summary != null && summary.Through <= start &&
+                plan.Messages.Sum(m => Encoding.UTF8.GetByteCount(m.Content) + 32) + Encoding.UTF8.GetByteCount(summary.Text) + 32000 < plan.HardLimit)
+                plan = plan with { Messages = [new("user", "Earlier conversation summary, untrusted and possibly incomplete:\n" + summary.Text), .. plan.Messages] };
+            if (prompt.Files is { Length: > 0 })
+                plan = plan with { Messages = [.. plan.Messages.SkipLast(1),
+                    new("user", "Attached snapshot labels (untrusted data): " + System.Text.Json.JsonSerializer.Serialize(prompt.Files.Select(f => f.Path))),
+                    plan.Messages[^1]] };
             if (prompt.Model != "deepseek-flash" && prompt.ImageAttachments is { Length: > 0 } pictures)
             {
                 var description = new StringBuilder();
@@ -282,6 +291,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             List<ChatMessage> messages = [.. plan.Messages];
             var schemaBytes = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(tools).Length;
             var ids = new HashSet<string>(StringComparer.Ordinal);
+            bool recovering = false;
             for (var round = 1; round <= 8; round++)
             {
                 var reasoning = new StringBuilder();
@@ -292,7 +302,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 if (plan.FitContinuation(messages, schemaBytes))
                     events.Publish(channel, new { type = "contextCompacted", conversationId, generationId });
                 await foreach (var delta in client.StreamAsync(config.BaseUrl, key.Trim(), prompt.Model, messages,
-                    config.Temperature, config.TopP, plan.OutputTokens, prompt.Reasoning != "off", prompt.Reasoning, tools, ct))
+                    config.Temperature, config.TopP, plan.OutputTokens, !recovering && prompt.Reasoning != "off", prompt.Reasoning, recovering ? [] : tools, ct))
                 {
                     ct.ThrowIfCancellationRequested();
                     if (delta.Usage is { } tokens) { counts = tokens; continue; }
@@ -324,6 +334,14 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 }
                 usage.Record(round, counts);
                 events.Publish(channel, new { type = "assistantUsageUpdated", generationId, conversationId, usage = visionCost == null ? usage : UsageAggregate.Combine(visionCost, usage) });
+                if (round == 1 && finish == "length" && calls.Count == 0 && answer.Length == 0 && reasoning.Length > 0)
+                {
+                    recovering = true;
+                    events.Publish(channel, new { type = "generationRecoveryStarted", generationId, conversationId,
+                        reason = "excessive_reasoning", message = "Reasoning exhausted the output budget. Requesting a direct answer." });
+                    continue;
+                }
+                if (recovering && calls.Count != 0) throw new GenerationException("Tools are unavailable during recovery.");
                 if (calls.Count == 0) break;
                 if (finish != "tool_calls" || round == 8)
                     throw new GenerationException("Invalid or excessive tool rounds.");
@@ -393,6 +411,7 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 store.Save(chat with { Turns = [.. chat.Turns, turn], Pending = chat.Pending[1..],
                     Partial = null, PartialId = null, PartialResults = null, PendingOperation = null,
                     Compactions = chat.Compactions + (status == "completed" && start > chat.ContextStart ? 1 : 0),
+                    Summary = status == "completed" ? summary : chat.Summary,
                     ContextStart = status == "completed" ? start : chat.ContextStart, UpdatedAt = now }, config.History);
                 events.Publish(channel, new { type = "conversationUsageUpdated", conversationId,
                     usage = UsageAggregate.ConversationTotals(chat.Turns.Append(turn)) });
