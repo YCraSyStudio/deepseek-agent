@@ -60,6 +60,8 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.MapPost("/api/history/import", HistoryImport.ImportAsync)
+    .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(64 * 1024 * 1024));
 app.MapMethods("/api/provider", ["GET", "POST", "DELETE"], ProviderTransport.ForwardAsync);
 app.MapPost("/api/credentials/{operation}", async (string operation, HttpContext context, SecretStore secrets) =>
 {

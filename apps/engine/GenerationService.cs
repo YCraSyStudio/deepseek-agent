@@ -52,6 +52,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
                 throw new GenerationException("The generation is no longer active.");
             var chat = id == null ? new Conversation(Guid.NewGuid().ToString("N"), now, now, [], [])
                 : store.Find(id) ?? throw new GenerationException("Unknown conversation.");
+            if (chat.Archive != null)
+                throw new GenerationException("Imported history is read-only. Start a new chat to send a message.");
             if (id != null && (privateChats.ContainsKey(id) == config.History || !Visible(id)))
                 throw new GenerationException("Start a new conversation after changing history mode.");
             if (owners.TryGetValue(chat.Id, out var owner) && owner != events.Channel)
@@ -340,6 +342,16 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
 
     private static object User(Prompt p) => new { id = p.ClientRequestId, role = "user", content = p.Text, createdAt = p.QueuedAt };
 
+    public bool ImportArchive(Conversation chat)
+    {
+        lock (gate)
+        {
+            if (chat.Archive == null || store.Find(chat.Id) != null) return false;
+            store.Save(chat, true);
+            return true;
+        }
+    }
+
     public object History()
     {
         lock (gate)
@@ -347,7 +359,8 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             var conversations = store.List().Where(c => !privateChats.ContainsKey(c.Id)).OrderByDescending(c => c.UpdatedAt).Select(c => new
             {
                 c.Id, c.Title, c.CreatedAt, c.UpdatedAt, c.Model, workspaceUri = "",
-                messageCount = c.Turns.Length * 2, sizeBytes = c.Turns.Sum(t =>
+                messageCount = c.Archive?.Messages.Length ?? c.Turns.Length * 2,
+                sizeBytes = c.Archive?.Messages.Sum(m => (long)Encoding.UTF8.GetByteCount(m.Content)) ?? c.Turns.Sum(t =>
                     (long)Encoding.UTF8.GetByteCount(t.Prompt.Text) + Encoding.UTF8.GetByteCount(t.Content)),
             }).ToArray();
             return new { type = "history", conversations };
@@ -362,11 +375,11 @@ public sealed class GenerationService(IConversationStore store, IGenerationSetti
             if (chat == null || !Visible(id)) return new { type = "conversationLoadRejected", requestId };
             if (!scheduled.ContainsKey(id) && chat.PartialId != null && chat.Pending.Length > 0)
                 chat = chat with { Turns = [.. chat.Turns, Interrupted(chat, chat.Pending[0], chat.UpdatedAt)] };
-            var end = chat.Turns.Length;
-            if (cursor != null && (!int.TryParse(cursor, out end) || end < 0 || end > chat.Turns.Length))
+            var end = chat.Archive?.Messages.Length ?? chat.Turns.Length;
+            if (cursor != null && (!int.TryParse(cursor, out end) || end < 0 || end > (chat.Archive?.Messages.Length ?? chat.Turns.Length)))
                 throw new GenerationException("Invalid history cursor.");
             var first = Math.Max(0, end - 50);
-            var messages = chat.Turns[first..end].SelectMany(t => new object[] { User(t.Prompt),
+            object[] messages = chat.Archive is { } archive ? archive.Messages[first..end] : chat.Turns[first..end].SelectMany(t => new object[] { User(t.Prompt),
                 new { id = t.GenerationId, generationId = t.GenerationId, role = "assistant",
                     content = t.Content, t.Usage, toolCalls = (t.Results ?? []).Select(ToolView).ToArray(), generationStatus = t.Status, generationStopReason = t.StopReason, createdAt = t.FinishedAt } }).ToArray();
             var next = first > 0 ? first.ToString() : null;

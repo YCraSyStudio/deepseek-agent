@@ -41,7 +41,7 @@ public sealed class ConversationStore : IConversationStore
         var chat = JsonSerializer.Deserialize<Conversation>(file, Json);
         if (chat is not { Version: 1, Turns: not null, Pending: not null } || chat.Id != id ||
             chat.ContextStart < 0 || chat.ContextStart > chat.Turns.Length ||
-            chat.Turns.Length + chat.Pending.Length == 0)
+            chat.Turns.Length + chat.Pending.Length == 0 && chat.Archive is not { Messages.Length: > 0 })
             throw new InvalidDataException("Invalid conversation checkpoint.");
         return chat;
     }

@@ -4,12 +4,14 @@ namespace YCraSy.Agent.Runtime.Model;
 
 public sealed record Prompt(string ClientRequestId, string Text, long QueuedAt, string Model, string Reasoning, TextSnapshot[]? Files = null);
 public sealed record Turn(Prompt Prompt, string GenerationId, string Content, string Status, long FinishedAt, ToolResult[]? Results = null, string? StopReason = null, UsageAggregate? Usage = null);
+public sealed record ArchivedMessage(string Id, string Role, string Content, long? CreatedAt, string? GenerationId);
+public sealed record HistoryArchive(string Title, string Model, ArchivedMessage[] Messages);
 public sealed record Conversation(string Id, long CreatedAt, long UpdatedAt, Turn[] Turns, Prompt[] Pending,
     int ContextStart = 0, int Version = 1, string? Provider = null,
-    string? Partial = null, string? PartialId = null, int Compactions = 0)
+    string? Partial = null, string? PartialId = null, int Compactions = 0, HistoryArchive? Archive = null)
 {
-    public string Title { get { var line = (Turns.FirstOrDefault()?.Prompt ?? Pending.First()).Text.Split('\n')[0]; return line[..Math.Min(line.Length, 80)]; } }
-    public string Model => Pending.LastOrDefault()?.Model ?? Turns.Last().Prompt.Model;
+    public string Title { get { if (Archive != null) return Archive.Title; var line = (Turns.FirstOrDefault()?.Prompt ?? Pending.First()).Text.Split('\n')[0]; return line[..Math.Min(line.Length, 80)]; } }
+    public string Model => Archive?.Model ?? Pending.LastOrDefault()?.Model ?? Turns.Last().Prompt.Model;
     public bool Contains(string request) => Pending.Any(p => p.ClientRequestId == request)
         || Turns.Any(t => t.Prompt.ClientRequestId == request);
 }
