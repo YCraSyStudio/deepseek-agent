@@ -1,3 +1,4 @@
+import { RuntimeTurnReview } from "./RuntimeTurnReview";
 import { request } from "node:http";
 import * as vscode from "vscode";
 import { captureCurrentWorkspaceBinding, captureWorkspaceRunSnapshot, formatWorkspacePath, resolveWorkspaceContext } from "../workspace";
@@ -8,11 +9,13 @@ interface Operation {
   id: string;
   revision: string;
   conversationId: string;
+  generationId: string;
   call: { function: { name: string; arguments: string } };
 }
 
 export class RuntimeEditor implements vscode.Disposable {
   private readonly pending = new Map<string, AbortController>();
+  readonly review = new RuntimeTurnReview(() => this.revision, () => !this.pending.size);
   private readonly previews = new Map<string, string>();
   private readonly registration = vscode.workspace.registerTextDocumentContentProvider("ydsa-review", {
     provideTextDocumentContent: uri => this.previews.get(uri.toString()) ?? "",
@@ -42,6 +45,7 @@ export class RuntimeEditor implements vscode.Disposable {
     this.cancelAll();
     this.changes.dispose();
     this.registration.dispose();
+    this.review.dispose();
   }
 
   receive(event: Operation & { type: string }): boolean {
@@ -139,7 +143,9 @@ export class RuntimeEditor implements vscode.Disposable {
     const replacement = args.newText.replace(/\r?\n/g, document.eol === vscode.EndOfLine.CRLF ? "\r\n" : "\n");
     const end = start + args.oldText.length;
     const proposed = vscode.Uri.from({ scheme: "ydsa-review", path: "/" + event.id });
-    this.previews.set(proposed.toString(), text.slice(0, start) + replacement + text.slice(end));
+    const after = text.slice(0, start) + replacement + text.slice(end);
+    if (after.length > 128000) throw new Error("Edit exceeds document limit");
+    this.previews.set(proposed.toString(), after);
     try {
       await vscode.commands.executeCommand("vscode.diff", document.uri, proposed, "Review " + path, { preview: true });
       unchanged();
@@ -152,6 +158,8 @@ export class RuntimeEditor implements vscode.Disposable {
       unchanged();
       const range = new vscode.Range(document.positionAt(start), document.positionAt(end));
       if (!await editor.edit(builder => builder.replace(range, replacement))) throw new Error("Edit rejected");
+      if (document.isClosed || document.getText() !== after) throw new Error("Check document after edit");
+      this.review.record(event, { path, document, before: text, after, version: document.version }, version);
       return "Applied the reviewed edit to the open document.";
     } finally { this.previews.delete(proposed.toString()); }
   }

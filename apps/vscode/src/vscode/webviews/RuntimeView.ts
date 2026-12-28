@@ -50,6 +50,13 @@ export function registerRuntimeView(context: vscode.ExtensionContext): void {
   let connection: AbortController | undefined;
 
   function post(message: WebviewToHandlerMessage, view: vscode.WebviewView): void {
+    if (message.type === "getWorkspaceTurn" || message.type === "reviewWorkspaceTurn" ||
+        message.type === "revertWorkspaceTurn" || message.type === "openFileDiff") {
+      void editor.review.handle(message, view);
+      return;
+    }
+    if (message.type === "deleteConversation" || message.type === "deleteConversations" ||
+        (message.type === "resolveHistoryTransition" && message.decision === "discard")) editor.review.clear();
     if (message.type === "getWorkspaceInstructions") return void instructions.postWorkspaceInstructions(view);
     if (message.type === "openGlobalAgents") return void instructions._openGlobalAgents(message.requestId, view);
     if (message.type === "openWorkspaceInstructions") return void instructions._openWorkspaceInstructions(message.requestId, message.rootUri, view);
